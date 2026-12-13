@@ -1,0 +1,194 @@
+import SwiftUI
+
+struct Filament: Identifiable, Decodable {
+  let id, name, material: String
+  let brand, colorHex: String?
+  let remaining: Double
+  let spoolCount: Int
+  var color: Color {
+    guard let colorHex, let rgb = Int(colorHex.dropFirst(), radix: 16) else { return .bench }
+    return Color(
+      red: Double(rgb >> 16) / 255, green: Double(rgb >> 8 & 255) / 255,
+      blue: Double(rgb & 255) / 255)
+  }
+}
+struct Spool: Identifiable, Decodable {
+  let id: String
+  let location, label: String?
+  let nominalWeight, remaining: Double
+  let lowStock: Bool
+  var name: String { label ?? "Spool · " + String(id.prefix(6)) }
+}
+struct Filaments: View {
+  @EnvironmentObject var bench: Bench
+  var body: some View {
+    Feed(path: "filaments") { (items: [Filament]) in
+      ForEach(items) { item in
+        NavigationLink {
+          Inventory(item: item)
+        } label: {
+          HStack(spacing: 14) {
+            Circle().stroke(item.color, lineWidth: 11).frame(width: 27, height: 27).padding(7)
+              .background(.secondary.opacity(0.12), in: Circle())
+            VStack(alignment: .leading, spacing: 6) {
+              Text(item.name).font(.headline)
+              Text(
+                [
+                  item.brand, item.material,
+                  item.spoolCount == 1 ? "1 spool" : "\(item.spoolCount) spools",
+                ].compactMap { $0 }.joined(
+                  separator: " · ")
+              ).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text("\(item.remaining.formatted()) g").font(.subheadline.monospacedDigit())
+          }.padding(.vertical, 6)
+        }
+      }
+    }.toolbar {
+      if bench.can("filament:write") {
+        NavigationLink {
+          FilamentEditor()
+        } label: {
+          Label("New filament", systemImage: "plus")
+        }
+      }
+    }
+  }
+}
+struct Inventory: View {
+  @EnvironmentObject var bench: Bench
+  let item: Filament
+  var body: some View {
+    Feed(path: "filaments/" + item.id + "/spools") { (spools: [Spool]) in
+      ForEach(spools) { spool in
+        NavigationLink {
+          SpoolScreen(spool: spool)
+        } label: {
+          VStack(alignment: .leading, spacing: 9) {
+            HStack {
+              Text(spool.name).font(.headline)
+              if spool.lowStock { Badge(text: "Low stock", color: .orange) }
+            }
+            ProgressView(
+              value: min(spool.remaining, spool.nominalWeight), total: spool.nominalWeight
+            ).tint(item.color)
+            Text("\(spool.remaining.formatted()) of \(spool.nominalWeight.formatted()) g").font(
+              .subheadline.monospacedDigit())
+            if let place = spool.location { Text(place).font(.caption).foregroundStyle(.secondary) }
+          }.padding(.vertical, 6)
+        }
+      }
+    }.navigationTitle(item.name)
+      .toolbar {
+        if bench.can("filament:write") {
+          NavigationLink("Edit") { FilamentEditor(item: item) }
+          NavigationLink {
+            NewSpool(item: item)
+          } label: {
+            Label("Add spool", systemImage: "plus")
+          }
+        }
+      }
+  }
+}
+
+struct FilamentEditor: View {
+  @EnvironmentObject var bench: Bench
+  @Environment(\.dismiss) var dismiss
+  let item: Filament?
+  @State var name: String
+  @State var brand: String
+  @State var material: String
+  @State var hex: String
+  init(item: Filament? = nil) {
+    self.item = item
+    _name = State(initialValue: item?.name ?? "")
+    _brand = State(initialValue: item?.brand ?? "")
+    _material = State(initialValue: item?.material ?? "")
+    _hex = State(initialValue: item?.colorHex ?? "")
+  }
+  var body: some View {
+    Form {
+      Section("Filament") {
+        TextField("Name", text: $name)
+        TextField("Material (PLA, PETG…)", text: $material)
+        TextField("Brand", text: $brand)
+        TextField("Colour hex (#1FA5C4)", text: $hex).autocorrectionDisabled()
+      }
+      Action("Save filament") {
+        try await bench.write(
+          item.map { "filaments/" + $0.id } ?? "filaments",
+          [
+            "name": name.clean, "brand": brand.nullable, "material": material.clean,
+            "colorHex": hex.nullable,
+          ], method: item == nil ? "POST" : "PATCH")
+        dismiss()
+      }.disabled(name.clean.isEmpty || material.clean.isEmpty)
+    }.navigationTitle(item == nil ? "New filament" : "Edit filament")
+  }
+}
+
+struct NewSpool: View {
+  @EnvironmentObject var bench: Bench
+  @Environment(\.dismiss) var dismiss
+  let item: Filament
+  @State var label = ""
+  @State var place = ""
+  @State var grams: Double? = 1000
+  var body: some View {
+    Form {
+      TextField("Spool label", text: $label)
+      TextField("Location", text: $place)
+      Section("Full spool weight in grams") {
+        TextField("Grams", value: $grams, format: .number).keyboardType(.decimalPad)
+      }
+      Action("Add spool") {
+        guard let grams else { return }
+        try await bench.write(
+          "filaments/" + item.id + "/spools",
+          ["label": label.nullable, "location": place.nullable, "nominalWeight": grams])
+        dismiss()
+      }.disabled((grams ?? 0) <= 0)
+    }.navigationTitle("New spool")
+  }
+}
+struct SpoolScreen: View {
+  struct History: Decodable {
+    struct Change: Identifiable, Decodable {
+      let id, reason, at: String
+      let amount: Double
+    }
+    let spool: Spool
+    let changes: [Change]
+  }
+  @EnvironmentObject var bench: Bench
+  let spool: Spool
+  @State var grams: Double?
+  var body: some View {
+    Detail(path: "spools/" + spool.id + "/history") { (history: History) in
+      LabeledContent("Remaining", value: history.spool.remaining.formatted() + " g")
+      if bench.can("filament:write") {
+        Section("Update stock") {
+          TextField("Net filament weight (g)", value: $grams, format: .number).keyboardType(
+            .decimalPad)
+          Action("Record measurement") {
+            guard let grams else { return }
+            try await bench.write("spools/" + spool.id + "/measurements", ["remaining": grams])
+            self.grams = nil
+          }.disabled((grams ?? -1) < 0)
+        }
+      }
+      Section("Stock changes") {
+        ForEach(history.changes) { change in
+          LabeledContent {
+            Text(change.amount.formatted() + " g")
+          } label: {
+            Text(change.reason)
+            Text(String(change.at.prefix(10)))
+          }
+        }
+      }
+    }.navigationTitle(spool.name)
+  }
+}

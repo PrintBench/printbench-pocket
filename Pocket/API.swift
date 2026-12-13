@@ -1,0 +1,132 @@
+import Foundation
+import Security
+
+struct Failure: LocalizedError {
+  let message: String
+  init(_ message: String) { self.message = message }
+  var errorDescription: String? { message }
+}
+
+struct Credentials: Codable {
+  let server: URL
+  let token: String
+
+  init(address: String, token: String) throws {
+    guard
+      let parts = URLComponents(string: address.trimmingCharacters(in: .whitespacesAndNewlines)),
+      let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
+      parts.query == nil, parts.fragment == nil,
+      let url = parts.url
+    else { throw Failure("Enter the server address, including https://.") }
+    guard
+      parts.scheme?.lowercased() == "https"
+        || (parts.scheme == "http" && ["localhost", "127.0.0.1", "[::1]"].contains(host))
+    else { throw Failure("Use HTTPS to protect your API token.") }
+    server = url.path.hasSuffix("/api/v1") ? url : url.appending(path: "api/v1")
+    self.token = token.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !self.token.isEmpty else { throw Failure("Enter a personal API token.") }
+  }
+
+  private static let query: [String: Any] = [
+    kSecClass as String: kSecClassGenericPassword,
+    kSecAttrService as String: "app.printbench.pocket", kSecAttrAccount as String: "connection",
+  ]
+  static func load() -> Credentials? {
+    var item: CFTypeRef?
+    var q = query
+    q[kSecReturnData as String] = true
+    guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess, let data = item as? Data
+    else { return nil }
+    return try? JSONDecoder().decode(Self.self, from: data)
+  }
+  func save() throws {
+    let fields: [String: Any] = [
+      kSecValueData as String: try JSONEncoder().encode(self),
+      kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+    ]
+    var status = SecItemUpdate(Self.query as CFDictionary, fields as CFDictionary)
+    if status == errSecItemNotFound {
+      status = SecItemAdd(Self.query.merging(fields) { _, b in b } as CFDictionary, nil)
+    }
+    guard status == errSecSuccess else {
+      throw Failure("Couldn’t save this connection in Keychain.")
+    }
+  }
+  static func clear() throws {
+    let status = SecItemDelete(query as CFDictionary)
+    guard status == errSecSuccess || status == errSecItemNotFound else {
+      throw Failure("Couldn’t remove the saved connection.")
+    }
+  }
+}
+
+struct Account: Decodable {
+  struct User: Decodable { let name: String }
+  struct Token: Decodable { let scopes: [String] }
+  let user: User
+  let token: Token
+}
+
+private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+    completionHandler: @escaping (URLRequest?) -> Void
+  ) { completionHandler(nil) }
+}
+
+struct API {
+  let credentials: Credentials
+  private let session = URLSession(
+    configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
+  init(_ credentials: Credentials) { self.credentials = credentials }
+  func data(
+    _ path: String, query: [String: String] = [:], method: String = "GET",
+    body: [String: Any]? = nil
+  ) async throws -> Data {
+    var url = credentials.server.appending(path: path)
+    if !query.isEmpty {
+      url.append(queryItems: query.map { URLQueryItem(name: $0.key, value: $0.value) })
+    }
+    var request = URLRequest(url: url, timeoutInterval: path.hasSuffix("/jobs") ? 300 : 30)
+    request.httpMethod = method
+    request.setValue("Bearer " + credentials.token, forHTTPHeaderField: "Authorization")
+    if let body {
+      request.httpBody = try JSONSerialization.data(withJSONObject: body)
+      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    }
+    if method == "POST" && (["queue", "prints"].contains(path) || path.hasSuffix("/jobs")) {
+      request.setValue(UUID().uuidString, forHTTPHeaderField: "Idempotency-Key")
+    }
+    let (data, response) = try await session.data(for: request)
+    guard let http = response as? HTTPURLResponse else {
+      throw Failure("No response from PrintBench.")
+    }
+    guard (200..<300).contains(http.statusCode) else {
+      struct Problem: Decodable {
+        let detail: String?
+        let title: String?
+      }
+      let error = try? JSONDecoder().decode(Problem.self, from: data)
+      if http.statusCode == 401 {
+        throw Failure("Token rejected. Reconnect with a valid API token.")
+      }
+      throw Failure(
+        error?.detail ?? error?.title
+          ?? "PrintBench returned HTTP \(http.statusCode). Check the server address and permissions."
+      )
+    }
+    return data
+  }
+  func get<T: Decodable>(_ path: String, _ query: [String: String] = [:]) async throws -> T {
+    let bytes = try await data(path, query: query)
+    do { return try JSONDecoder().decode(T.self, from: bytes) } catch {
+      throw Failure("Unexpected response. Check the server address and PrintBench API version.")
+    }
+  }
+}
+
+struct Page<Item: Decodable>: Decodable {
+  let data: [Item]
+  let nextCursor: String?
+}
