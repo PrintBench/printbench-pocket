@@ -1,5 +1,7 @@
 # PrintBench Pocket
 
+[![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE)
+
 A native iPhone client for PrintBench's v1 API. Requires iOS 17 or later.
 The app uses SwiftUI, ActivityKit and WidgetKit with no third-party dependencies.
 
@@ -64,3 +66,18 @@ xcodebuild -project 'PrintBench Pocket.xcodeproj' -scheme Pocket \
 ```
 
 For a grouped smoke check against disposable data, connect and reopen Pocket, open a model, add it to the queue and check the linked request. Pin it, go Home, expand the island, refresh and stop tracking. Check a spool measurement against its history. Log a print with grams against a spool and verify the resulting balance. Check a printer's reported state. Disconnect and verify Pocket returns to the connection form. No physical job is needed for these checks.
+
+## Project resources
+
+See [Contributing](CONTRIBUTING.md), [Testing](docs/testing.md) and
+[Releasing](docs/releasing.md) for development and CI. For help, see
+[Support](SUPPORT.md). Report vulnerabilities privately through [Security](SECURITY.md).
+
+## License
+
+PrintBench Pocket is licensed under the [GNU Affero General Public License
+version 3 only](LICENSE) (`AGPL-3.0-only`), © 2026 Owl Media.
+
+The original [MIT notice](LICENSES/MIT.txt) is retained for code previously
+distributed under MIT. The change applies to Pocket independently of the
+PrintBench server’s release history.

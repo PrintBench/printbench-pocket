@@ -1,0 +1,24 @@
+name: Branch name
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+permissions:
+  contents: read
+jobs:
+  branch-name:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !startsWith(github.head_ref, 'dependabot/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check type and lowercase slug
+        shell: bash
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          pattern='^(feat|fix|chore|docs|refactor|test|ci|perf|build)/[a-z0-9]+(-[a-z0-9]+)*$'
+          if [[ ! "$BRANCH" =~ $pattern || ${#BRANCH} -gt 60 ]]; then
+            echo 'Use <type>/<slug> with at most 60 characters. See CONTRIBUTING.md.'
+            exit 1
+          fi
