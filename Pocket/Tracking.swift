@@ -3,11 +3,16 @@ import SwiftUI
 
 enum Tracking {
   typealias Live = Activity<PrintActivity>
-  static var current: PrintActivity? {
-    Live.activities.first { $0.activityState == .active || $0.activityState == .stale }?.attributes
+  static func current(demo: Bool) -> PrintActivity? {
+    Live.activities.first {
+      ($0.attributes.demo == true) == demo
+        && ($0.activityState == .active || $0.activityState == .stale)
+    }?.attributes
   }
-  static func stop() async {
-    for activity in Live.activities { await activity.end(nil, dismissalPolicy: .immediate) }
+  static func stop(demo: Bool = false) async {
+    for activity in Live.activities where (activity.attributes.demo == true) == demo {
+      await activity.end(nil, dismissalPolicy: .immediate)
+    }
   }
   static func content(_ status: String) -> ActivityContent<PrintActivity.ContentState> {
     ActivityContent(
@@ -49,7 +54,7 @@ extension Bench {
     }
     let (state, finished) = try await Tracking.status(target, api: api)
     guard !finished else { throw Failure("This print is already closed.") }
-    await Tracking.stop()
+    await Tracking.stop(demo: api.isDemo)
     tracking = nil
     _ = try Tracking.Live.request(
       attributes: target, content: Tracking.content(state), pushType: nil)
@@ -57,7 +62,7 @@ extension Bench {
   }
   func monitor() async {
     while !Task.isCancelled {
-      tracking = Tracking.current
+      tracking = Tracking.current(demo: api.isDemo)
       if let target = tracking,
         let live = Tracking.Live.activities.first(where: { $0.attributes == target })
       {
@@ -74,16 +79,21 @@ extension Bench {
 struct TrackButton: View {
   @EnvironmentObject var bench: Bench
   let target: PrintActivity
+  private var item: PrintActivity {
+    var value = target
+    if bench.api.isDemo { value.demo = true }
+    return value
+  }
   var body: some View {
     Section {
-      if bench.tracking == target {
+      if bench.tracking == item {
         Action("Stop Live Activity") {
-          await Tracking.stop()
+          await Tracking.stop(demo: bench.api.isDemo)
           bench.tracking = nil
         }
       } else {
         Action(bench.tracking == nil ? "Start Live Activity" : "Replace Live Activity") {
-          try await bench.track(target)
+          try await bench.track(item)
         }
       }
     } footer: {

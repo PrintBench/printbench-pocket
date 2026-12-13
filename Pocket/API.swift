@@ -11,7 +11,7 @@ struct Credentials: Codable {
   let server: URL
   let token: String
 
-  init(address: String, token: String) throws {
+  static func endpoint(_ address: String) throws -> URL {
     guard
       let parts = URLComponents(string: address.trimmingCharacters(in: .whitespacesAndNewlines)),
       let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
@@ -22,7 +22,11 @@ struct Credentials: Codable {
       parts.scheme?.lowercased() == "https"
         || (parts.scheme == "http" && ["localhost", "127.0.0.1", "[::1]"].contains(host))
     else { throw Failure("Use HTTPS to protect your API token.") }
-    server = url.path.hasSuffix("/api/v1") ? url : url.appending(path: "api/v1")
+    return url.path.hasSuffix("/api/v1") ? url : url.appending(path: "api/v1")
+  }
+
+  init(address: String, token: String) throws {
+    server = try Self.endpoint(address)
     self.token = token.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !self.token.isEmpty else { throw Failure("Enter a personal API token.") }
   }
@@ -77,13 +81,34 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 
 struct API {
   let credentials: Credentials
+  #if DEBUG
+    let workshop: DemoWorkshop?
+    init(demo: DemoWorkshop) {
+      credentials = try! Credentials(address: "https://workshop.invalid", token: "offline")
+      workshop = demo
+    }
+    var isDemo: Bool { workshop != nil }
+  #else
+    var isDemo: Bool { false }
+  #endif
   private let session = URLSession(
     configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
-  init(_ credentials: Credentials) { self.credentials = credentials }
+  init(_ credentials: Credentials) {
+    self.credentials = credentials
+    #if DEBUG
+      workshop = nil
+    #endif
+  }
   func data(
     _ path: String, query: [String: String] = [:], method: String = "GET",
     body: [String: Any]? = nil
   ) async throws -> Data {
+    #if DEBUG
+      if let workshop {
+        try await Task.sleep(for: .milliseconds(110))
+        return try await workshop.respond(path, query: query, method: method, body: body ?? [:])
+      }
+    #endif
     var url = credentials.server.appending(path: path)
     if !query.isEmpty {
       url.append(queryItems: query.map { URLQueryItem(name: $0.key, value: $0.value) })
@@ -95,7 +120,10 @@ struct API {
       request.httpBody = try JSONSerialization.data(withJSONObject: body)
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     }
-    if method == "POST" && (["queue", "prints"].contains(path) || path.hasSuffix("/jobs")) {
+    if method == "POST"
+      && (["queue", "prints", "imports"].contains(path) || path.hasSuffix("/move")
+        || path.hasSuffix("/jobs"))
+    {
       request.setValue(UUID().uuidString, forHTTPHeaderField: "Idempotency-Key")
     }
     let (data, response) = try await session.data(for: request)
@@ -108,6 +136,11 @@ struct API {
         let title: String?
       }
       let error = try? JSONDecoder().decode(Problem.self, from: data)
+      if [404, 405].contains(http.statusCode) && path.hasSuffix("/move") {
+        throw Failure(
+          "This server doesn’t have the model move API. Update PrintBench or move the model on desktop."
+        )
+      }
       if http.statusCode == 401 {
         throw Failure("Token rejected. Reconnect with a valid API token.")
       }

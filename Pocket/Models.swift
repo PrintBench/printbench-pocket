@@ -4,6 +4,15 @@ struct Model: Decodable, Identifiable {
   var id: String { publicId }
   let publicId, name, libraryName: String
   let thumbnailFileId: String?
+  let libraryId, path: String?
+  let totalSize: Int64?
+  let creator: NamedItem?
+  let creatorId: String?
+  let collections: [NamedItem]?
+  var size: String {
+    totalSize.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "Unknown"
+  }
+  var memberships: String { (collections ?? []).map(\.name).joined(separator: ", ") }
   let fileCount: Int
   let notes: String?
   let liked: Bool?
@@ -43,10 +52,23 @@ struct Thumbnail: View {
       }
   }
 }
+private struct CardLabel: LabelStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    HStack(spacing: 6) {
+      configuration.icon.frame(width: 14)
+      configuration.title
+    }
+  }
+}
+
 struct Models: View {
+  @EnvironmentObject var bench: Bench
+  @State private var action: ModelOperation?
+  @State private var target: Model?
   @State private var query = ""
   @State private var term = ""
   @State private var liked = false
+  @State private var selection: String?
   var body: some View {
     Feed(
       path: term.isEmpty ? (liked ? "me/likes" : "models") : "search",
@@ -56,30 +78,61 @@ struct Models: View {
         columns: [GridItem(.adaptive(minimum: 145), spacing: 14)], alignment: .leading, spacing: 16
       ) {
         ForEach(models) { model in
-          NavigationLink {
-            ModelScreen(id: model.id)
+          Button {
+            selection = model.id
           } label: {
             VStack(alignment: .leading, spacing: 6) {
               Thumbnail(id: model.thumbnailFileId)
-              Text(model.name).font(.subheadline.bold()).lineLimit(1)
-              Text(
-                "\(model.libraryName) · \(model.fileCount) \(model.fileCount == 1 ? "file" : "files")"
-              ).font(.caption)
-                .foregroundStyle(.secondary).lineLimit(1)
+              HStack(spacing: 4) {
+                Text(model.name).font(.subheadline.bold()).lineLimit(1)
+                Spacer(minLength: 0)
+              }
+              VStack(alignment: .leading, spacing: 4) {
+                Label(model.libraryName, systemImage: "books.vertical")
+                Label(model.path ?? "Root", systemImage: "folder").truncationMode(.middle)
+                Label(
+                  model.creator?.name ?? (model.creatorId == nil ? "Unassigned" : "See details"),
+                  systemImage: "person")
+                Label(
+                  model.collections == nil
+                    ? "See details"
+                    : model.memberships.isEmpty ? "No collection" : model.memberships,
+                  systemImage: "square.stack")
+                Text("\(model.size) · \(model.fileCount) \(model.fileCount == 1 ? "file":"files")")
+                  .monospacedDigit()
+              }.labelStyle(CardLabel()).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }.padding(9).background(
               Color(uiColor: .secondarySystemGroupedBackground),
               in: RoundedRectangle(cornerRadius: 16))
           }.buttonStyle(.plain)
+            .contextMenu {
+              ModelActions(
+                model: model,
+                action: Binding(
+                  get: { action },
+                  set: {
+                    target = model
+                    action = $0
+                  }))
+            }
         }
       }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
     }.id(term + "|" + String(liked)).searchable(text: $query, prompt: "Search all models")
+      .navigationDestination(item: $selection) { ModelScreen(id: $0) }
       .task(id: query) {
         do {
           try await Task.sleep(for: .milliseconds(300))
           term = query.clean
         } catch {}
       }
+      .sheet(item: $action) { item in OperationSheet(operation: item, model: target) }
       .toolbar {
+        Button {
+          target = nil
+          action = .importURL
+        } label: {
+          Label("Import from URL", systemImage: "plus")
+        }
         Button {
           liked.toggle()
         } label: {
@@ -90,14 +143,20 @@ struct Models: View {
 }
 
 struct ModelScreen: View {
+  @Environment(\.dismiss) private var dismiss
+  @State private var action: ModelOperation?
   @EnvironmentObject var bench: Bench
   let id: String
+  @State private var actionModel: Model?
   var body: some View {
     Detail(path: "models/" + id) { (model: Model) in
       Section {
         Thumbnail(id: model.thumbnailFileId)
         Text(model.name).font(.title2.bold())
-        Text("\(model.libraryName) · \(model.printCount ?? 0) prints").foregroundStyle(.secondary)
+        Text(
+          "\(model.fileCount) \(model.fileCount==1 ? "file":"files") · \(model.printCount ?? 0) prints"
+        ).foregroundStyle(
+          .secondary)
         if let tags = model.tags, !tags.isEmpty {
           Text(tags.joined(separator: "  ·  ")).foregroundStyle(Color.bench)
         }
@@ -110,11 +169,23 @@ struct ModelScreen: View {
               "models/" + id + "/like", method: model.liked == true ? "DELETE" : "PUT")
           }
         }
-        if bench.can("queue:write") {
-          NavigationLink("Add to queue") { RequestEditor(model: model) }
-        }
+        ModelActions(
+          model: model,
+          action: Binding(
+            get: { action },
+            set: {
+              actionModel = model
+              action = $0
+            }))
         if bench.can("print:write") { NavigationLink("Log print") { PrintEditor(model: model) } }
         if bench.can("model:write") { NavigationLink("Edit model") { ModelEditor(model: model) } }
+      }
+      Section("Details") {
+        LabeledContent("Library", value: model.libraryName)
+        LabeledContent("Folder", value: model.path ?? "Root").textSelection(.enabled)
+        LabeledContent("Size", value: model.size)
+        LabeledContent("Creator", value: model.creator?.name ?? "Unassigned")
+        LabeledContent("Collection", value: model.memberships.isEmpty ? "None" : model.memberships)
       }
       Section("Files") {
         ForEach(model.files ?? []) { file in
@@ -138,6 +209,8 @@ struct ModelScreen: View {
           }
         }
       }
+    }.sheet(item: $action) { operation in
+      OperationSheet(operation: operation, model: actionModel, deleted: { dismiss() })
     }.navigationTitle("Model").navigationBarTitleDisplayMode(.inline)
   }
 }

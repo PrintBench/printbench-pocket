@@ -7,25 +7,44 @@ The app uses SwiftUI, ActivityKit and WidgetKit with no third-party dependencies
 
 Pocket builds from this repository alone. Its version, build number and release tags are independent of the PrintBench server. Keep the Pocket and PocketLive targets on the same app version and build number. Server compatibility depends on the v1 API and the token permissions listed below.
 
-## Run the app
+## Run the demo in Xcode
+
+Run the **Pocket** scheme with the Debug configuration. Pocket opens a local demo workshop, even when a real connection is saved. The **Demo** badge identifies this session. Search and like models, change the queue, measure spools, log prints and try Live Activities. Sending a file only changes simulated printer state. Demo changes last until the app process exits.
+
+Tap **Demo → Set up my server** to leave the workshop. To bypass the demo on launch, add `-PocketSetup` under **Edit Scheme → Run → Arguments Passed On Launch**. Both paths restore a saved connection if one exists. To see first-run setup again, disconnect from the real server in the connection sheet first. Disconnecting clears the local token.
+
+Release builds exclude the simulator data and sample gallery. They always use the connection flow below.
+
+## Connect to PrintBench
 
 1. Open `PrintBench Pocket.xcodeproj` in Xcode, select the **Pocket** scheme and pick an iPhone simulator. For a physical iPhone, set the signing team for both targets. If you change the app bundle ID, keep the extension ID under it with the `.live` suffix.
 2. In PrintBench on desktop, create a personal API token in Account settings. Choose the access needed below. Your account role still applies.
-3. Run Pocket and enter the HTTPS URL of your instance and the token. Include any reverse proxy path. Pocket also accepts an address ending in `/api/v1`. Use a direct address with a trusted certificate. Redirects are refused. For local simulator development, HTTP works on loopback, for example `http://127.0.0.1:3000`.
-4. Tap the PrintBench mark to check the connection, see scopes, stop an activity or disconnect. Pocket stores one connection in the device-only Keychain. Disconnect removes it from the phone. Revoke the token on desktop if needed.
+3. Choose **Get started** and enter the HTTPS URL of your instance. Include any reverse proxy path. Pocket also accepts an address ending in `/api/v1`. Use a direct address with a trusted certificate. Redirects are refused. For local simulator development, HTTP works on loopback, for example `http://127.0.0.1:3000`.
+4. Choose **Continue**, paste the token and select **Verify connection**. The token guide links to your server’s Account settings. Review the account name and access for each tab before choosing **Open PrintBench** to save the connection.
+5. Tap the PrintBench mark to check the connection, see scopes, stop an activity or disconnect. Pocket stores one connection in the device-only Keychain. Disconnect removes it from the phone. Revoke the token on desktop if needed.
 
-| Area          | Access                            | Available actions                                                                                           |
-| ------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Models        | `model:read`                      | Browse thumbnails, search, view likes, files and details                                                    |
-| Model changes | `model:write`, `like:write`       | Edit names and notes, like or unlike                                                                        |
-| Queue         | `queue:read`, `queue:write`       | View open and closed requests, add and edit requests, change status                                         |
-| Filaments     | `filament:read`, `filament:write` | View and edit filaments, add spools, record net weight and inspect stock changes                            |
-| Prints        | `print:read`, `print:write`       | View history, log a print from a model, edit results and notes. Select a spool when logging to deduct grams |
-| Printers      | `printer:read`, `printer:send`    | List printers, check status and send compatible files from a model                                          |
+| Area          | Access                            | Available actions                                                                                                     |
+| ------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Models        | `model:read`                      | Browse thumbnails, search, view likes, files and details                                                              |
+| Model changes | `model:write`, `like:write`       | Edit names and notes, add to collections, like or unlike                                                              |
+| Move          | `model:write`, `library:read`     | Move files to another writable library                                                                                |
+| URL imports   | `model:upload`, `library:read`    | Import a model page into a writable library                                                                           |
+| Delete        | `model:delete`                    | Remove a model from the library and keep its files                                                                    |
+| Queue         | `queue:read`, `queue:write`       | View open and closed requests, add and edit requests, change status                                                   |
+| Filaments     | `filament:read`, `filament:write` | Add filaments manually or from the catalogue, edit filaments, add spools, record net weight and inspect stock changes |
+| Prints        | `print:read`, `print:write`       | View history, log a print from a model, edit results and notes. Select a spool when logging to deduct grams           |
+| Printers      | `printer:read`, `printer:send`    | List printers, check status and send compatible files from a model                                                    |
 
 Read scopes alone enable browsing. The printer status endpoint also requires `printer:send`. This grants permission to send jobs. Leave it off for a read-only token. Uploading defaults to keeping the printer stopped. Starting a print requires turning on **Start after upload** and confirming the destination.
 
 Instance administration, printer setup, user management, logs and diagnostics remain on desktop.
+
+## Models and filament
+
+- Tap **+** in Models to import a Printables, MakerWorld or Thingiverse model page. Connect MakerWorld or Thingiverse in Account settings first. Choose a writable library and keep the sheet open to see the result. The server continues the import if you leave. The demo simulates a new model without fetching the URL.
+- Long-press a model card or open the model to queue it, add it to an existing collection, move it or delete it. Deletion requires confirmation and keeps the files on disk. Subsequent scans skip that model.
+- Moving requires a server that supports `POST /api/v1/models/{publicId}/move` and a running worker. Both libraries must be writable. Leave the path blank to preserve the existing folder. Older servers also omit creator and collection names from list responses. Open the model for full details.
+- Tap **+** in Filaments and choose **Enter manually** or **From catalogue**. Search the bundled data on your server by brand, product, material or colour. Select a colour and review the suggested fields before saving. Add a spool from the saved filament to track stock.
 
 ## Live Activities
 

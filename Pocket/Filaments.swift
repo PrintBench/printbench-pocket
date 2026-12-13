@@ -5,12 +5,7 @@ struct Filament: Identifiable, Decodable {
   let brand, colorHex: String?
   let remaining: Double
   let spoolCount: Int
-  var color: Color {
-    guard let colorHex, let rgb = Int(colorHex.dropFirst(), radix: 16) else { return .bench }
-    return Color(
-      red: Double(rgb >> 16) / 255, green: Double(rgb >> 8 & 255) / 255,
-      blue: Double(rgb & 255) / 255)
-  }
+  var color: Color { .filament(colorHex) }
 }
 struct Spool: Identifiable, Decodable {
   let id: String
@@ -20,6 +15,11 @@ struct Spool: Identifiable, Decodable {
   var name: String { label ?? "Spool · " + String(id.prefix(6)) }
 }
 struct Filaments: View {
+  enum AddMode: String, Identifiable {
+    case manual, catalogue
+    var id: String { rawValue }
+  }
+  @State private var mode: AddMode?
   @EnvironmentObject var bench: Bench
   var body: some View {
     Feed(path: "filaments") { (items: [Filament]) in
@@ -47,10 +47,30 @@ struct Filaments: View {
       }
     }.toolbar {
       if bench.can("filament:write") {
-        NavigationLink {
-          FilamentEditor()
+        Menu {
+          Button {
+            mode = .catalogue
+          } label: {
+            Label("From catalogue", systemImage: "books.vertical")
+          }
+          Button {
+            mode = .manual
+          } label: {
+            Label("Enter manually", systemImage: "pencil")
+          }
         } label: {
           Label("New filament", systemImage: "plus")
+        }
+      }
+    }.sheet(item: $mode) { choice in
+      NavigationStack {
+        Group {
+          switch choice {
+          case .manual: FilamentEditor()
+          case .catalogue: Catalogue()
+          }
+        }.toolbar {
+          ToolbarItem(placement: .cancellationAction) { Button("Cancel") { mode = nil } }
         }
       }
     }
@@ -101,12 +121,26 @@ struct FilamentEditor: View {
   @State var brand: String
   @State var material: String
   @State var hex: String
-  init(item: Filament? = nil) {
+  let swatch: CatalogueProduct.Swatch?
+  let onSave: (() -> Void)?
+  @State var nozzle: Int?
+  @State var bed: Int?
+  init(
+    item: Filament? = nil, product: CatalogueProduct? = nil, swatch: CatalogueProduct.Swatch? = nil,
+    onSave: (() -> Void)? = nil
+  ) {
+    self.swatch = swatch
+    self.onSave = onSave
+    _nozzle = State(
+      initialValue: product?.suggestion(product?.minPrintTempC, product?.maxPrintTempC))
+    _bed = State(initialValue: product?.suggestion(product?.minBedTempC, product?.maxBedTempC))
     self.item = item
-    _name = State(initialValue: item?.name ?? "")
-    _brand = State(initialValue: item?.brand ?? "")
-    _material = State(initialValue: item?.material ?? "")
-    _hex = State(initialValue: item?.colorHex ?? "")
+    _name = State(
+      initialValue: item?.name
+        ?? [product?.title, swatch?.name].compactMap { $0 }.joined(separator: " "))
+    _brand = State(initialValue: item?.brand ?? product?.brand.name ?? "")
+    _material = State(initialValue: item?.material ?? product?.material ?? "")
+    _hex = State(initialValue: item?.colorHex ?? swatch?.colorHex ?? "")
   }
   var body: some View {
     Form {
@@ -116,14 +150,34 @@ struct FilamentEditor: View {
         TextField("Brand", text: $brand)
         TextField("Colour hex (#1FA5C4)", text: $hex).autocorrectionDisabled()
       }
+      if let swatch {
+        Section("Catalogue suggestions") {
+          LabeledContent("Colour", value: swatch.name)
+          LabeledContent("Nozzle (°C)") {
+            TextField("Optional", value: $nozzle, format: .number).multilineTextAlignment(.trailing)
+              .keyboardType(.numberPad)
+          }
+          LabeledContent("Bed (°C)") {
+            TextField("Optional", value: $bed, format: .number).multilineTextAlignment(.trailing)
+              .keyboardType(.numberPad)
+          }
+        }
+      }
       Action("Save filament") {
+        var body: [String: Any] = [
+          "name": name.clean, "brand": brand.nullable, "material": material.clean,
+          "colorHex": hex.nullable,
+        ]
+        if let swatch {
+          body["catalogVariantUuid"] = swatch.uuid
+          body["colorName"] = swatch.name
+          body["nozzleTempC"] = nozzle
+          body["bedTempC"] = bed
+        }
         try await bench.write(
-          item.map { "filaments/" + $0.id } ?? "filaments",
-          [
-            "name": name.clean, "brand": brand.nullable, "material": material.clean,
-            "colorHex": hex.nullable,
-          ], method: item == nil ? "POST" : "PATCH")
-        dismiss()
+          item.map { "filaments/" + $0.id } ?? "filaments", body,
+          method: item == nil ? "POST" : "PATCH")
+        if let onSave { onSave() } else { dismiss() }
       }.disabled(name.clean.isEmpty || material.clean.isEmpty)
     }.navigationTitle(item == nil ? "New filament" : "Edit filament")
   }
@@ -164,6 +218,7 @@ struct SpoolScreen: View {
   }
   @EnvironmentObject var bench: Bench
   let spool: Spool
+  @FocusState private var measuring: Bool
   @State var grams: Double?
   var body: some View {
     Detail(path: "spools/" + spool.id + "/history") { (history: History) in
@@ -171,10 +226,12 @@ struct SpoolScreen: View {
       if bench.can("filament:write") {
         Section("Update stock") {
           TextField("Net filament weight (g)", value: $grams, format: .number).keyboardType(
-            .decimalPad)
+            .decimalPad
+          ).focused($measuring)
           Action("Record measurement") {
             guard let grams else { return }
             try await bench.write("spools/" + spool.id + "/measurements", ["remaining": grams])
+            measuring = false
             self.grams = nil
           }.disabled((grams ?? -1) < 0)
         }

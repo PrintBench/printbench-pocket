@@ -10,11 +10,16 @@
 		0CC5246F15A4BA2E3DD8A5D1 /* PrintActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 392A6BB6622A12729FC3BE60 /* PrintActivity.swift */; };
 		1C16B1D4F60CF0C9CE24F03B /* Filaments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1345932506DF0E18E10F8990 /* Filaments.swift */; };
 		2B48CACEE1B7AB91168CC567 /* Live.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4520AE4D7AC3BA153B89A0FA /* Live.swift */; };
+		49B6BC78472E1F7774E1ADCC /* DemoWorkshop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4395E45D111422168C5339C0 /* DemoWorkshop.swift */; };
 		4AF39AE60632E0DCEA5F0A04 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B18AD6EF1855C709CF423AB3 /* Foundation.framework */; };
 		5B1B4F4E9E423FEADFEF1A5A /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54562DBE2AE8503CCBEB89F8 /* App.swift */; };
+		6B545D81A96C635F310C2CFF /* ModelActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B14C3681D89429EA89C58C81 /* ModelActions.swift */; };
+		6E3EDBBFE0BCB8C2B2A7F3E7 /* Onboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9132DB9AB325B6DD47E79C3 /* Onboarding.swift */; };
 		7597190950A042DCA3168ECA /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B18AD6EF1855C709CF423AB3 /* Foundation.framework */; };
 		77F27E33C39C357956C6E978 /* API.swift in Sources */ = {isa = PBXBuildFile; fileRef = F64209DFCAD33263D29EA0C9 /* API.swift */; };
 		7F0F456EFDBD7737E42509F7 /* PocketLive.appex in Embed Extensions */ = {isa = PBXBuildFile; fileRef = 6443F4849C86E4355C7A5AB1 /* PocketLive.appex */; };
+		96353DE6A5D30C946B9640E4 /* Catalogue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44F0B8377A93DC7210A6CA7C /* Catalogue.swift */; };
+		97DC98F6359D057B5F75211D /* DemoArt in Resources */ = {isa = PBXBuildFile; fileRef = CC1B4CEAD35F6BC12C12CDB7 /* DemoArt */; };
 		AC345340C04B9E849D4B0424 /* Queue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 079EEB453377C291647516A4 /* Queue.swift */; };
 		B5DFD48D4C32282C057C9EDA /* Tracking.swift in Sources */ = {isa = PBXBuildFile; fileRef = A168CA37821A46278F604DF2 /* Tracking.swift */; };
 		CB5AD6CC9C59E78F4DA026EC /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7C7162D19DF88C9004F2CDA /* Models.swift */; };
@@ -54,6 +59,8 @@
 		079EEB453377C291647516A4 /* Queue.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Queue.swift; sourceTree = "<group>"; };
 		1345932506DF0E18E10F8990 /* Filaments.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Filaments.swift; sourceTree = "<group>"; };
 		392A6BB6622A12729FC3BE60 /* PrintActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PrintActivity.swift; sourceTree = "<group>"; };
+		4395E45D111422168C5339C0 /* DemoWorkshop.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DemoWorkshop.swift; sourceTree = "<group>"; };
+		44F0B8377A93DC7210A6CA7C /* Catalogue.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Catalogue.swift; sourceTree = "<group>"; };
 		4520AE4D7AC3BA153B89A0FA /* Live.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Live.swift; sourceTree = "<group>"; };
 		54562DBE2AE8503CCBEB89F8 /* App.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		6443F4849C86E4355C7A5AB1 /* PocketLive.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PocketLive.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -61,12 +68,15 @@
 		6C02CCBF8715A30E57F24432 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		90555F558D13B621E5AF3BB2 /* Components.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		A168CA37821A46278F604DF2 /* Tracking.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Tracking.swift; sourceTree = "<group>"; };
+		B14C3681D89429EA89C58C81 /* ModelActions.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ModelActions.swift; sourceTree = "<group>"; };
 		B18AD6EF1855C709CF423AB3 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		CC1B4CEAD35F6BC12C12CDB7 /* DemoArt */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; path = DemoArt; sourceTree = "<group>"; };
 		D2819023C05E231C4B3AA117 /* Pocket.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pocket.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D9B099BB33360D75B03AAE4A /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		DEBD109A94D74CE019C279E7 /* Printers.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Printers.swift; sourceTree = "<group>"; };
 		F64209DFCAD33263D29EA0C9 /* API.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = API.swift; sourceTree = "<group>"; };
 		F7C7162D19DF88C9004F2CDA /* Models.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		F9132DB9AB325B6DD47E79C3 /* Onboarding.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Onboarding.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -103,6 +113,10 @@
 				030BD3697C11F9CDF1205EBC /* Prints.swift */,
 				079EEB453377C291647516A4 /* Queue.swift */,
 				A168CA37821A46278F604DF2 /* Tracking.swift */,
+				F9132DB9AB325B6DD47E79C3 /* Onboarding.swift */,
+				4395E45D111422168C5339C0 /* DemoWorkshop.swift */,
+				44F0B8377A93DC7210A6CA7C /* Catalogue.swift */,
+				B14C3681D89429EA89C58C81 /* ModelActions.swift */,
 			);
 			path = Pocket;
 			sourceTree = "<group>";
@@ -131,6 +145,7 @@
 				708106115CDD8DCBD3C8D493 /* Pocket */,
 				FD36A27E00B26CC9F28672CC /* Live */,
 				809C90BD4E2C9053AA06D200 /* Shared */,
+				CC1B4CEAD35F6BC12C12CDB7 /* DemoArt */,
 			);
 			sourceTree = "<group>";
 		};
@@ -238,6 +253,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				ED84E2FF472FFD9E5CB3A2EB /* Assets.xcassets in Resources */,
+				97DC98F6359D057B5F75211D /* DemoArt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -265,6 +281,10 @@
 				AC345340C04B9E849D4B0424 /* Queue.swift in Sources */,
 				B5DFD48D4C32282C057C9EDA /* Tracking.swift in Sources */,
 				0CC5246F15A4BA2E3DD8A5D1 /* PrintActivity.swift in Sources */,
+				6E3EDBBFE0BCB8C2B2A7F3E7 /* Onboarding.swift in Sources */,
+				49B6BC78472E1F7774E1ADCC /* DemoWorkshop.swift in Sources */,
+				96353DE6A5D30C946B9640E4 /* Catalogue.swift in Sources */,
+				6B545D81A96C635F310C2CFF /* ModelActions.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -476,6 +496,10 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = Y2TUJZ64HZ;
+				EXCLUDED_SOURCE_FILE_NAMES = (
+					DemoArt,
+					DemoWorkshop.swift,
+				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Pocket/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
