@@ -1,0 +1,58 @@
+name: Draft Pocket release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify both builds and the tag
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: ./scripts/verify.sh
+      - name: Package source and Release simulator app
+        run: |
+          mkdir -p dist simulator
+          git archive --format=zip --prefix=PrintBench-Pocket/ -o dist/PrintBench-Pocket-source.zip HEAD
+          cp -R DerivedData/Build/Products/Release-iphonesimulator/Pocket.app simulator/
+          cp -R LICENSE LICENSES simulator/
+          ditto -c -k --keepParent simulator dist/PrintBench-Pocket-simulator.zip
+          cd dist
+          shasum -a 256 *.zip > SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pocket-release
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: pocket-release
+          path: dist
+      - name: Create a draft for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd dist
+          sha256sum --check SHA256SUMS
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "PrintBench Pocket $TAG" --generate-notes \
+            --notes "The simulator build is for Xcode only. Source is included under AGPL-3.0-only." \
+            PrintBench-Pocket-source.zip PrintBench-Pocket-simulator.zip SHA256SUMS

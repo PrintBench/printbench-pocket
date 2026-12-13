@@ -3,3 +3,14 @@ DerivedData/
 *.xcuserstate
 
 .DS_Store
+
+# Local signing and release output
+*.p8
+*.p12
+*.mobileprovision
+*.xcarchive/
+*.ipa
+*.xcresult/
+.env
+.env.*
+!.env.example
