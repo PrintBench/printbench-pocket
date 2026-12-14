@@ -12,6 +12,7 @@ struct Model: Decodable, Identifiable {
   var size: String {
     totalSize.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "Unknown"
   }
+  var memberships: String { (collections ?? []).map(\.name).joined(separator: ", ") }
   let fileCount: Int
   let notes: String?
   let liked: Bool?
@@ -88,7 +89,6 @@ struct Models: View {
   @State private var term = ""
   @State private var liked = false
   @State private var selection: String?
-  @State private var destination: ModelGroup?
   var body: some View {
     Group {
       if let group {
@@ -117,7 +117,6 @@ struct Models: View {
       }
     }
     .navigationDestination(item: $selection) { ModelScreen(id: $0) }
-    .navigationDestination(item: $destination) { Models(group: $0) }
     .sheet(item: $action) { item in OperationSheet(operation: item, model: target) }
   }
 
@@ -130,48 +129,33 @@ struct Models: View {
         columns: [GridItem(.adaptive(minimum: 145), spacing: 14)], alignment: .leading, spacing: 16
       ) {
         ForEach(models) { model in
-          VStack(alignment: .leading, spacing: 5) {
-            Button {
-              selection = model.id
-            } label: {
-              VStack(alignment: .leading, spacing: 5) {
-                Thumbnail(id: model.thumbnailFileId)
-                Text(model.name).font(.subheadline.bold()).foregroundStyle(Color(uiColor: .label))
+          Button {
+            selection = model.id
+          } label: {
+            VStack(alignment: .leading, spacing: 6) {
+              Thumbnail(id: model.thumbnailFileId)
+              HStack(spacing: 4) {
+                Text(model.name).font(.subheadline.bold()).lineLimit(1)
+                Spacer(minLength: 0)
+              }
+              VStack(alignment: .leading, spacing: 4) {
                 Label(model.libraryName, systemImage: "books.vertical")
                 Label(model.path ?? "Root", systemImage: "folder").truncationMode(.middle)
+                Label(
+                  model.creator?.name ?? (model.creatorId == nil ? "Unassigned" : "See details"),
+                  systemImage: "person")
+                Label(
+                  model.collections == nil
+                    ? "See details"
+                    : model.memberships.isEmpty ? "No collection" : model.memberships,
+                  systemImage: "square.stack")
                 Text("\(model.size) · \(model.fileCount) \(model.fileCount == 1 ? "file":"files")")
                   .monospacedDigit()
-              }.contentShape(Rectangle())
-            }
-            if let creator = model.creator {
-              groupLink(.creator(creator), icon: "person")
-            } else if model.creatorId != nil {
-              Button {
-                selection = model.id
-              } label: {
-                Label("See creator", systemImage: "person")
-              }
-            } else {
-              Label("Unassigned", systemImage: "person")
-            }
-            if let groups = model.collections {
-              if groups.isEmpty { Label("No collection", systemImage: "square.stack") }
-              ForEach(groups) { item in
-                groupLink(.collection(item), icon: "square.stack")
-              }
-            } else {
-              Button {
-                selection = model.id
-              } label: {
-                Label("See collections", systemImage: "square.stack")
-              }
-            }
-          }.buttonStyle(.plain).labelStyle(CardLabel()).font(.caption)
-            .foregroundStyle(.secondary).lineLimit(1)
-            .padding(9).background(
+              }.labelStyle(CardLabel()).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }.padding(9).background(
               Color(uiColor: .secondarySystemGroupedBackground),
-              in: RoundedRectangle(cornerRadius: 16)
-            )
+              in: RoundedRectangle(cornerRadius: 16))
+          }.buttonStyle(.plain)
             .contextMenu {
               ModelActions(
                 model: model,
@@ -185,17 +169,6 @@ struct Models: View {
         }
       }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
     }.id(term + "|" + String(liked))
-  }
-
-  private func groupLink(_ item: ModelGroup, icon: String) -> some View {
-    Button {
-      destination = item
-    } label: {
-      Label(item.title, systemImage: icon)
-        .foregroundStyle(Color(uiColor: .link))
-        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-        .contentShape(Rectangle())
-    }.accessibilityHint("Show all matching models")
   }
 }
 

@@ -43,7 +43,7 @@ Instance administration, printer setup, user management, logs and diagnostics re
 
 ## Models, queue and filament
 
-- Tap a creator or collection on a model card or in Details to browse its models across libraries. Use Back to return to your previous results.
+- Open a model, then tap a creator or collection in Details to browse its models across libraries. Use Back to return to your previous results.
 - In Queue, choose Open or Closed and swipe left on a request, or open it and choose **Delete request**. Confirm to remove it permanently. Change its status to Cancelled instead to keep a record.
 - In Filaments, swipe left or open the filament’s **…** menu and choose **Delete filament**. Confirming archives the filament and removes its spools from stock totals. Existing print history is preserved.
 - Tap **+** in Models to import a Printables, MakerWorld or Thingiverse model page. Connect MakerWorld or Thingiverse in Account settings first. Choose a writable library and keep the sheet open to see the result. The server continues the import if you leave. The demo simulates a new model without fetching the URL.
