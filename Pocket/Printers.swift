@@ -50,7 +50,7 @@ struct PrinterScreen: View {
       Section("Accepted files") {
         Text(printer.acceptedExtensions.joined(separator: " · ").uppercased())
       }
-    }.navigationTitle(printer.name).refreshable { await refresh() }
+    }.pocketTitle(printer.name).refreshable { await refresh() }
       .task(id: phase) {
         guard phase == .active, bench.can("printer:send") else { return }
         while !Task.isCancelled {
@@ -94,7 +94,7 @@ struct SendFile: View {
           .regularMaterial, in: RoundedRectangle(cornerRadius: 16))
       }
     }
-    .navigationTitle("Send file")
+    .pocketTitle("Send file")
     .confirmationDialog(
       "Send \(file.filename) to \(selected?.name ?? "")?",
       isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } }),

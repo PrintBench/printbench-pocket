@@ -92,7 +92,7 @@ struct Models: View {
   var body: some View {
     Group {
       if let group {
-        grid.navigationTitle(group.title).navigationBarTitleDisplayMode(.inline)
+        grid.pocketTitle(group.title)
       } else {
         grid.searchable(text: $query, prompt: "Search all models")
           .task(id: query) {
@@ -259,7 +259,7 @@ struct ModelScreen: View {
       }
     }.sheet(item: $action) { operation in
       OperationSheet(operation: operation, model: actionModel, deleted: { dismiss() })
-    }.navigationTitle("Model").navigationBarTitleDisplayMode(.inline)
+    }.pocketTitle("Model")
   }
 }
 struct ModelEditor: View {
@@ -282,6 +282,6 @@ struct ModelEditor: View {
           "models/" + model.id, ["name": name.clean, "notes": notes.nullable], method: "PATCH")
         dismiss()
       }.disabled(name.clean.isEmpty)
-    }.navigationTitle("Edit model")
+    }.pocketTitle("Edit model")
   }
 }

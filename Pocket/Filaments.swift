@@ -102,7 +102,7 @@ struct Inventory: View {
           }.padding(.vertical, 6)
         }
       }
-    }.confirmRemoval($pending) { dismiss() }.navigationTitle(item.name)
+    }.confirmRemoval($pending) { dismiss() }.pocketTitle(item.name)
       .toolbar {
         if bench.can("filament:write") {
           Menu {
@@ -195,7 +195,7 @@ struct FilamentEditor: View {
           method: item == nil ? "POST" : "PATCH")
         if let onSave { onSave() } else { dismiss() }
       }.disabled(name.clean.isEmpty || material.clean.isEmpty)
-    }.navigationTitle(item == nil ? "New filament" : "Edit filament")
+    }.pocketTitle(item == nil ? "New filament" : "Edit filament")
   }
 }
 
@@ -220,7 +220,7 @@ struct NewSpool: View {
           ["label": label.nullable, "location": place.nullable, "nominalWeight": grams])
         dismiss()
       }.disabled((grams ?? 0) <= 0)
-    }.navigationTitle("New spool")
+    }.pocketTitle("New spool")
   }
 }
 struct SpoolScreen: View {
@@ -262,6 +262,6 @@ struct SpoolScreen: View {
           }
         }
       }
-    }.navigationTitle(spool.name)
+    }.pocketTitle(spool.name)
   }
 }

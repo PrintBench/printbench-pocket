@@ -62,7 +62,7 @@ struct Catalogue: View {
           try await Task.sleep(for: .milliseconds(300))
           term = query.clean
         } catch {}
-      }.navigationTitle("Filament catalogue").navigationBarTitleDisplayMode(.inline)
+      }.pocketTitle("Filament catalogue")
   }
 }
 

@@ -346,7 +346,7 @@ private struct TokenGuide: View {
           Text(
             "Select Create token. Copy the new token while it’s visible and paste it into Pocket.")
         }
-      }.navigationTitle("Create a token").navigationBarTitleDisplayMode(.inline).toolbar {
+      }.pocketTitle("Create a token").toolbar {
         Button("Done") { dismiss() }
       }
     }

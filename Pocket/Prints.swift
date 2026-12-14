@@ -106,7 +106,7 @@ struct PrintEditor: View {
           dismiss()
         }.disabled(spool != nil && (grams ?? 0) <= 0)
       }
-    }.navigationTitle(run == nil ? "Log print" : "Print details")
+    }.pocketTitle(run == nil ? "Log print" : "Print details")
       .sheet(isPresented: $choosing) {
         NavigationStack {
           Feed(path: "filaments") { (items: [Filament]) in
@@ -119,10 +119,10 @@ struct PrintEditor: View {
                       choosing = false
                     }
                   }
-                }.navigationTitle(item.name)
+                }.pocketTitle(item.name)
               }
             }
-          }.navigationTitle("Choose filament").toolbar { Button("Cancel") { choosing = false } }
+          }.pocketTitle("Choose filament").toolbar { Button("Cancel") { choosing = false } }
         }
       }
   }

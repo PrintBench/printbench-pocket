@@ -1,5 +1,11 @@
 import SwiftUI
 
+extension View {
+  func pocketTitle(_ title: String) -> some View {
+    navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+  }
+}
+
 struct Action: View {
   let label: String
   let role: ButtonRole?

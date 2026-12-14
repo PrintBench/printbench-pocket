@@ -41,7 +41,7 @@ struct QueueScreen: View {
           }.swipeToDelete(.request(item), pending: $pending, permitted: bench.can("queue:write"))
         }
       }.id(closed)
-    }.navigationBarTitleDisplayMode(.inline)
+    }
       .confirmRemoval($pending)
       .toolbar {
         if bench.can("queue:write") {
@@ -133,9 +133,8 @@ struct RequestEditor: View {
           }
         }
       }
-    }.confirmRemoval($pending) { dismiss() }.navigationTitle(
+    }.confirmRemoval($pending) { dismiss() }.pocketTitle(
       item == nil ? "New request" : "Request"
-    ).navigationBarTitleDisplayMode(
-      .inline)
+    )
   }
 }

@@ -72,11 +72,11 @@ struct OperationSheet: View {
                 dismiss()
                 deleted()
               }
-            }.navigationTitle("Delete model")
+            }.pocketTitle("Delete model")
           case .importURL: EmptyView()
           }
         }
-      }.navigationBarTitleDisplayMode(.inline)
+      }
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
     }
   }
@@ -122,7 +122,7 @@ private struct CollectionPicker: View {
       } else {
         Button("Retry") { Task { await load() } }
       }
-    }.task { await load() }.navigationTitle("Add to collection")
+    }.task { await load() }.pocketTitle("Add to collection")
       .alert(
         "Couldn’t update collections",
         isPresented: Binding(get: { error != nil }, set: { _ in error = nil })
@@ -257,7 +257,7 @@ private struct Transfer: View {
           }.disabled(model == nil && job == nil && !validURL)
         }
       }
-    }.navigationTitle(model == nil ? "Import from URL" : "Move model")
+    }.pocketTitle(model == nil ? "Import from URL" : "Move model")
       .task(id: pending) { if pending { await monitor() } }
   }
 
@@ -326,6 +326,6 @@ private struct LibraryPicker: View {
           }
         }.disabled(item.id == current)
       }
-    }.navigationTitle("Choose library")
+    }.pocketTitle("Choose library")
   }
 }

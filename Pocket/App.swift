@@ -106,7 +106,7 @@ struct Dashboard: View {
               disconnect()
             }
           }
-        }.navigationTitle("Connection").toolbar { Button("Done") { account = false } }
+        }.pocketTitle("Connection").toolbar { Button("Done") { account = false } }
       }
     }
     .task(id: MonitorKey(phase: phase, revision: bench.revision)) {
@@ -127,7 +127,7 @@ struct Dashboard: View {
             description: Text("Reconnect with \(scope) access."))
         }
       }
-      .navigationTitle(title).toolbar {
+      .pocketTitle(title).toolbar {
         ToolbarItem(placement: .topBarLeading) {
           Button {
             account = true
