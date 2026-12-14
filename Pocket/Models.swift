@@ -12,7 +12,6 @@ struct Model: Decodable, Identifiable {
   var size: String {
     totalSize.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "Unknown"
   }
-  var memberships: String { (collections ?? []).map(\.name).joined(separator: ", ") }
   let fileCount: Int
   let notes: String?
   let liked: Bool?
@@ -61,50 +60,118 @@ private struct CardLabel: LabelStyle {
   }
 }
 
+private enum ModelGroup: Hashable {
+  case creator(NamedItem)
+  case collection(NamedItem)
+
+  var title: String {
+    switch self {
+    case .creator(let item), .collection(let item): return item.name
+    }
+  }
+
+  var query: [String: String] {
+    switch self {
+    case .creator(let item): return ["creatorId": item.id]
+    case .collection(let item): return ["collectionId": item.id]
+    }
+  }
+}
+
 struct Models: View {
-  @EnvironmentObject var bench: Bench
+  private let group: ModelGroup?
+  init() { group = nil }
+  fileprivate init(group: ModelGroup) { self.group = group }
   @State private var action: ModelOperation?
   @State private var target: Model?
   @State private var query = ""
   @State private var term = ""
   @State private var liked = false
   @State private var selection: String?
+  @State private var destination: ModelGroup?
   var body: some View {
+    Group {
+      if let group {
+        grid.navigationTitle(group.title).navigationBarTitleDisplayMode(.inline)
+      } else {
+        grid.searchable(text: $query, prompt: "Search all models")
+          .task(id: query) {
+            do {
+              try await Task.sleep(for: .milliseconds(300))
+              term = query.clean
+            } catch {}
+          }
+          .toolbar {
+            Button {
+              target = nil
+              action = .importURL
+            } label: {
+              Label("Import from URL", systemImage: "plus")
+            }
+            Button {
+              liked.toggle()
+            } label: {
+              Image(systemName: liked ? "heart.fill" : "heart")
+            }.disabled(!query.isEmpty).accessibilityLabel(liked ? "Show all" : "Show liked")
+          }
+      }
+    }
+    .navigationDestination(item: $selection) { ModelScreen(id: $0) }
+    .navigationDestination(item: $destination) { Models(group: $0) }
+    .sheet(item: $action) { item in OperationSheet(operation: item, model: target) }
+  }
+
+  private var grid: some View {
     Feed(
       path: term.isEmpty ? (liked ? "me/likes" : "models") : "search",
-      query: term.isEmpty ? [:] : ["q": term]
+      query: group?.query ?? (term.isEmpty ? [:] : ["q": term])
     ) { (models: [Model]) in
       LazyVGrid(
         columns: [GridItem(.adaptive(minimum: 145), spacing: 14)], alignment: .leading, spacing: 16
       ) {
         ForEach(models) { model in
-          Button {
-            selection = model.id
-          } label: {
-            VStack(alignment: .leading, spacing: 6) {
-              Thumbnail(id: model.thumbnailFileId)
-              HStack(spacing: 4) {
-                Text(model.name).font(.subheadline.bold()).lineLimit(1)
-                Spacer(minLength: 0)
-              }
-              VStack(alignment: .leading, spacing: 4) {
+          VStack(alignment: .leading, spacing: 5) {
+            Button {
+              selection = model.id
+            } label: {
+              VStack(alignment: .leading, spacing: 5) {
+                Thumbnail(id: model.thumbnailFileId)
+                Text(model.name).font(.subheadline.bold()).foregroundStyle(Color(uiColor: .label))
                 Label(model.libraryName, systemImage: "books.vertical")
                 Label(model.path ?? "Root", systemImage: "folder").truncationMode(.middle)
-                Label(
-                  model.creator?.name ?? (model.creatorId == nil ? "Unassigned" : "See details"),
-                  systemImage: "person")
-                Label(
-                  model.collections == nil
-                    ? "See details"
-                    : model.memberships.isEmpty ? "No collection" : model.memberships,
-                  systemImage: "square.stack")
                 Text("\(model.size) · \(model.fileCount) \(model.fileCount == 1 ? "file":"files")")
                   .monospacedDigit()
-              }.labelStyle(CardLabel()).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }.padding(9).background(
+              }.contentShape(Rectangle())
+            }
+            if let creator = model.creator {
+              groupLink(.creator(creator), icon: "person")
+            } else if model.creatorId != nil {
+              Button {
+                selection = model.id
+              } label: {
+                Label("See creator", systemImage: "person")
+              }
+            } else {
+              Label("Unassigned", systemImage: "person")
+            }
+            if let groups = model.collections {
+              if groups.isEmpty { Label("No collection", systemImage: "square.stack") }
+              ForEach(groups) { item in
+                groupLink(.collection(item), icon: "square.stack")
+              }
+            } else {
+              Button {
+                selection = model.id
+              } label: {
+                Label("See collections", systemImage: "square.stack")
+              }
+            }
+          }.buttonStyle(.plain).labelStyle(CardLabel()).font(.caption)
+            .foregroundStyle(.secondary).lineLimit(1)
+            .padding(9).background(
               Color(uiColor: .secondarySystemGroupedBackground),
-              in: RoundedRectangle(cornerRadius: 16))
-          }.buttonStyle(.plain)
+              in: RoundedRectangle(cornerRadius: 16)
+            )
             .contextMenu {
               ModelActions(
                 model: model,
@@ -117,28 +184,18 @@ struct Models: View {
             }
         }
       }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-    }.id(term + "|" + String(liked)).searchable(text: $query, prompt: "Search all models")
-      .navigationDestination(item: $selection) { ModelScreen(id: $0) }
-      .task(id: query) {
-        do {
-          try await Task.sleep(for: .milliseconds(300))
-          term = query.clean
-        } catch {}
-      }
-      .sheet(item: $action) { item in OperationSheet(operation: item, model: target) }
-      .toolbar {
-        Button {
-          target = nil
-          action = .importURL
-        } label: {
-          Label("Import from URL", systemImage: "plus")
-        }
-        Button {
-          liked.toggle()
-        } label: {
-          Image(systemName: liked ? "heart.fill" : "heart")
-        }.disabled(!query.isEmpty).accessibilityLabel(liked ? "Show all" : "Show liked")
-      }
+    }.id(term + "|" + String(liked))
+  }
+
+  private func groupLink(_ item: ModelGroup, icon: String) -> some View {
+    Button {
+      destination = item
+    } label: {
+      Label(item.title, systemImage: icon)
+        .foregroundStyle(Color(uiColor: .link))
+        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+        .contentShape(Rectangle())
+    }.accessibilityHint("Show all matching models")
   }
 }
 
@@ -184,8 +241,26 @@ struct ModelScreen: View {
         LabeledContent("Library", value: model.libraryName)
         LabeledContent("Folder", value: model.path ?? "Root").textSelection(.enabled)
         LabeledContent("Size", value: model.size)
-        LabeledContent("Creator", value: model.creator?.name ?? "Unassigned")
-        LabeledContent("Collection", value: model.memberships.isEmpty ? "None" : model.memberships)
+        if let creator = model.creator {
+          NavigationLink {
+            Models(group: .creator(creator))
+          } label: {
+            LabeledContent("Creator", value: creator.name)
+          }
+        } else {
+          LabeledContent("Creator", value: "Unassigned")
+        }
+        if let collections = model.collections, !collections.isEmpty {
+          ForEach(collections) { item in
+            NavigationLink {
+              Models(group: .collection(item))
+            } label: {
+              LabeledContent("Collection", value: item.name)
+            }
+          }
+        } else {
+          LabeledContent("Collection", value: "None")
+        }
       }
       Section("Files") {
         ForEach(model.files ?? []) { file in

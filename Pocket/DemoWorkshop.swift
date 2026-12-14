@@ -213,7 +213,22 @@
             return q.allSatisfy { text.contains($0) }
           })
       case "models":
-        if id.isEmpty { return list(models) }
+        if id.isEmpty {
+          return list(
+            models.filter { row in
+              if let creator = query["creatorId"],
+                (row["creator"] as? Row)?["id"] as? String != creator
+              {
+                return false
+              }
+              if let group = query["collectionId"] {
+                return (row["collections"] as? [Row] ?? []).contains {
+                  $0["id"] as? String == group
+                }
+              }
+              return true
+            })
+        }
         if var row = models.first(where: { $0["publicId"] as? String == id }) {
           row["printCount"] = prints.filter { $0["modelPublicId"] as? String == id }.count
           return row
@@ -236,7 +251,7 @@
       case "filaments":
         if route == "spools" { return list(spools.filter { $0["filamentId"] as? String == id }) }
         return list(
-          filaments.map { row in
+          filaments.filter { $0["archived"] as? Bool != true }.map { row in
             var item = row
             let stock = spools.filter { $0["filamentId"] as? String == row["id"] as? String }
             item["spoolCount"] = stock.count
@@ -277,7 +292,17 @@
           row["id"] = key
           rows.insert(row, at: 0)
         } else if let index = rows.firstIndex(where: { $0["id"] as? String == id }) {
-          rows[index].merge(body) { _, new in new }
+          if method == "DELETE" {
+            if area == "filaments" {
+              rows[index]["archived"] = true
+            } else if area == "queue" {
+              rows.remove(at: index)
+            } else {
+              throw Failure("Unsupported deletion.")
+            }
+          } else {
+            rows[index].merge(body) { _, new in new }
+          }
         } else {
           throw Failure("Unknown item.")
         }

@@ -32,8 +32,8 @@ Release builds exclude the simulator data and sample gallery. They always use th
 | Move          | `model:write`, `library:read`     | Move files to another writable library                                                                                |
 | URL imports   | `model:upload`, `library:read`    | Import a model page into a writable library                                                                           |
 | Delete        | `model:delete`                    | Remove a model from the library and keep its files                                                                    |
-| Queue         | `queue:read`, `queue:write`       | View open and closed requests, add and edit requests, change status                                                   |
-| Filaments     | `filament:read`, `filament:write` | Add filaments manually or from the catalogue, edit filaments, add spools, record net weight and inspect stock changes |
+| Queue         | `queue:read`, `queue:write`       | View, add, edit and delete requests, change status                                                                    |
+| Filaments     | `filament:read`, `filament:write` | Add manually or from the catalogue, edit or archive, manage spools and inspect stock changes                          |
 | Prints        | `print:read`, `print:write`       | View history, log a print from a model, edit results and notes. Select a spool when logging to deduct grams           |
 | Printers      | `printer:read`, `printer:send`    | List printers, check status and send compatible files from a model                                                    |
 
@@ -41,8 +41,11 @@ Read scopes alone enable browsing. The printer status endpoint also requires `pr
 
 Instance administration, printer setup, user management, logs and diagnostics remain on desktop.
 
-## Models and filament
+## Models, queue and filament
 
+- Tap a creator or collection on a model card or in Details to browse its models across libraries. Use Back to return to your previous results.
+- In Queue, choose Open or Closed and swipe left on a request, or open it and choose **Delete request**. Confirm to remove it permanently. Change its status to Cancelled instead to keep a record.
+- In Filaments, swipe left or open the filament’s **…** menu and choose **Delete filament**. Confirming archives the filament and removes its spools from stock totals. Existing print history is preserved.
 - Tap **+** in Models to import a Printables, MakerWorld or Thingiverse model page. Connect MakerWorld or Thingiverse in Account settings first. Choose a writable library and keep the sheet open to see the result. The server continues the import if you leave. The demo simulates a new model without fetching the URL.
 - Long-press a model card or open the model to queue it, add it to an existing collection, move it or delete it. Deletion requires confirmation and keeps the files on disk. Subsequent scans skip that model.
 - Moving requires a server that supports `POST /api/v1/models/{publicId}/move` and a running worker. Both libraries must be writable. Leave the path blank to preserve the existing folder. Older servers also omit creator and collection names from list responses. Open the model for full details.

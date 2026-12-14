@@ -11,36 +11,38 @@ struct ModelLink: Decodable { let publicId, name: String }
 struct QueueScreen: View {
   @EnvironmentObject var bench: Bench
   @State private var closed = false
+  @State private var pending: Removal?
   var body: some View {
-    Feed(path: "queue", query: ["status": closed ? "done,cancelled" : "requested,printing"]) {
-      (items: [RequestItem]) in
-      ForEach(items) { item in
-        NavigationLink {
-          RequestEditor(item: item)
-        } label: {
-          VStack(alignment: .leading, spacing: 8) {
-            Text(item.title).font(.headline)
-            HStack {
-              Badge(text: item.status, color: item.status == "done" ? .green : .bench)
-              if item.priority != "normal" {
-                Badge(text: item.priority, color: item.priority == "high" ? .orange : .secondary)
+    VStack(spacing: 0) {
+      Picker("Queue status", selection: $closed) {
+        Text("Open").tag(false)
+        Text("Closed").tag(true)
+      }.pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8)
+      Feed(path: "queue", query: ["status": closed ? "done,cancelled" : "requested,printing"]) {
+        (items: [RequestItem]) in
+        ForEach(items) { item in
+          NavigationLink {
+            RequestEditor(item: item)
+          } label: {
+            VStack(alignment: .leading, spacing: 8) {
+              Text(item.title).font(.headline)
+              HStack {
+                Badge(text: item.status, color: item.status == "done" ? .green : .bench)
+                if item.priority != "normal" {
+                  Badge(text: item.priority, color: item.priority == "high" ? .orange : .secondary)
+                }
+                Spacer()
+                Text("×\(item.quantity)").monospacedDigit()
               }
-              Spacer()
-              Text("×\(item.quantity)").monospacedDigit()
-            }
-            if let material = item.material {
-              Text(material).font(.caption).foregroundStyle(.secondary)
-            }
-          }.padding(.vertical, 5)
+              if let material = item.material {
+                Text(material).font(.caption).foregroundStyle(.secondary)
+              }
+            }.padding(.vertical, 5)
+          }.swipeToDelete(.request(item), pending: $pending, permitted: bench.can("queue:write"))
         }
-      }
-    }.id(closed)
-      .safeAreaInset(edge: .top) {
-        Picker("Queue", selection: $closed) {
-          Text("Open").tag(false)
-          Text("Closed").tag(true)
-        }.pickerStyle(.segmented).padding(.horizontal).padding(.bottom, 8).background(.bar)
-      }
+      }.id(closed)
+    }.navigationBarTitleDisplayMode(.inline)
+      .confirmRemoval($pending)
       .toolbar {
         if bench.can("queue:write") {
           NavigationLink {
@@ -57,6 +59,7 @@ struct RequestEditor: View {
   @Environment(\.dismiss) var dismiss
   let item: RequestItem?
   let model: Model?
+  @State private var pending: Removal?
   @State var title: String
   @State var priority: String
   @State var status: String
@@ -124,8 +127,15 @@ struct RequestEditor: View {
           }
           dismiss()
         }.disabled(title.clean.isEmpty)
+        if let item {
+          Section {
+            Button("Delete request", role: .destructive) { pending = .request(item) }
+          }
+        }
       }
-    }.navigationTitle(item == nil ? "New request" : "Request").navigationBarTitleDisplayMode(
+    }.confirmRemoval($pending) { dismiss() }.navigationTitle(
+      item == nil ? "New request" : "Request"
+    ).navigationBarTitleDisplayMode(
       .inline)
   }
 }

@@ -4,6 +4,7 @@ import SwiftUI
   let api: API
   let account: Account
   @Published var revision = 0
+  private(set) var deletedPath: String?
   @Published var tracking: PrintActivity?
   init(_ api: API, _ account: Account) {
     self.api = api
@@ -13,6 +14,7 @@ import SwiftUI
   func can(_ scope: String) -> Bool { account.token.scopes.contains(scope) }
   func write(_ path: String, _ body: [String: Any]? = nil, method: String = "POST") async throws {
     _ = try await api.data(path, method: method, body: body)
+    deletedPath = method == "DELETE" ? path : nil
     revision += 1
   }
 }

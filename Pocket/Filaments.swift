@@ -20,6 +20,7 @@ struct Filaments: View {
     var id: String { rawValue }
   }
   @State private var mode: AddMode?
+  @State private var pending: Removal?
   @EnvironmentObject var bench: Bench
   var body: some View {
     Feed(path: "filaments") { (items: [Filament]) in
@@ -43,9 +44,9 @@ struct Filaments: View {
             Spacer()
             Text("\(item.remaining.formatted()) g").font(.subheadline.monospacedDigit())
           }.padding(.vertical, 6)
-        }
+        }.swipeToDelete(.filament(item), pending: $pending, permitted: bench.can("filament:write"))
       }
-    }.toolbar {
+    }.confirmRemoval($pending).toolbar {
       if bench.can("filament:write") {
         Menu {
           Button {
@@ -77,6 +78,8 @@ struct Filaments: View {
   }
 }
 struct Inventory: View {
+  @Environment(\.dismiss) private var dismiss
+  @State private var pending: Removal?
   @EnvironmentObject var bench: Bench
   let item: Filament
   var body: some View {
@@ -99,10 +102,23 @@ struct Inventory: View {
           }.padding(.vertical, 6)
         }
       }
-    }.navigationTitle(item.name)
+    }.confirmRemoval($pending) { dismiss() }.navigationTitle(item.name)
       .toolbar {
         if bench.can("filament:write") {
-          NavigationLink("Edit") { FilamentEditor(item: item) }
+          Menu {
+            NavigationLink {
+              FilamentEditor(item: item)
+            } label: {
+              Label("Edit filament", systemImage: "pencil")
+            }
+            Button(role: .destructive) {
+              pending = .filament(item)
+            } label: {
+              Label("Delete filament", systemImage: "trash")
+            }
+          } label: {
+            Label("Filament actions", systemImage: "ellipsis.circle")
+          }
           NavigationLink {
             NewSpool(item: item)
           } label: {
