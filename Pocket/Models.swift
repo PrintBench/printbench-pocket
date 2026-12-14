@@ -61,8 +61,28 @@ private struct CardLabel: LabelStyle {
   }
 }
 
+private enum ModelGroup: Hashable {
+  case creator(NamedItem)
+  case collection(NamedItem)
+
+  var title: String {
+    switch self {
+    case .creator(let item), .collection(let item): return item.name
+    }
+  }
+
+  var query: [String: String] {
+    switch self {
+    case .creator(let item): return ["creatorId": item.id]
+    case .collection(let item): return ["collectionId": item.id]
+    }
+  }
+}
+
 struct Models: View {
-  @EnvironmentObject var bench: Bench
+  private let group: ModelGroup?
+  init() { group = nil }
+  fileprivate init(group: ModelGroup) { self.group = group }
   @State private var action: ModelOperation?
   @State private var target: Model?
   @State private var query = ""
@@ -70,9 +90,40 @@ struct Models: View {
   @State private var liked = false
   @State private var selection: String?
   var body: some View {
+    Group {
+      if let group {
+        grid.pocketTitle(group.title)
+      } else {
+        grid.searchable(text: $query, prompt: "Search all models")
+          .task(id: query) {
+            do {
+              try await Task.sleep(for: .milliseconds(300))
+              term = query.clean
+            } catch {}
+          }
+          .toolbar {
+            Button {
+              target = nil
+              action = .importURL
+            } label: {
+              Label("Import from URL", systemImage: "plus")
+            }
+            Button {
+              liked.toggle()
+            } label: {
+              Image(systemName: liked ? "heart.fill" : "heart")
+            }.disabled(!query.isEmpty).accessibilityLabel(liked ? "Show all" : "Show liked")
+          }
+      }
+    }
+    .navigationDestination(item: $selection) { ModelScreen(id: $0) }
+    .sheet(item: $action) { item in OperationSheet(operation: item, model: target) }
+  }
+
+  private var grid: some View {
     Feed(
       path: term.isEmpty ? (liked ? "me/likes" : "models") : "search",
-      query: term.isEmpty ? [:] : ["q": term]
+      query: group?.query ?? (term.isEmpty ? [:] : ["q": term])
     ) { (models: [Model]) in
       LazyVGrid(
         columns: [GridItem(.adaptive(minimum: 145), spacing: 14)], alignment: .leading, spacing: 16
@@ -117,28 +168,7 @@ struct Models: View {
             }
         }
       }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-    }.id(term + "|" + String(liked)).searchable(text: $query, prompt: "Search all models")
-      .navigationDestination(item: $selection) { ModelScreen(id: $0) }
-      .task(id: query) {
-        do {
-          try await Task.sleep(for: .milliseconds(300))
-          term = query.clean
-        } catch {}
-      }
-      .sheet(item: $action) { item in OperationSheet(operation: item, model: target) }
-      .toolbar {
-        Button {
-          target = nil
-          action = .importURL
-        } label: {
-          Label("Import from URL", systemImage: "plus")
-        }
-        Button {
-          liked.toggle()
-        } label: {
-          Image(systemName: liked ? "heart.fill" : "heart")
-        }.disabled(!query.isEmpty).accessibilityLabel(liked ? "Show all" : "Show liked")
-      }
+    }.id(term + "|" + String(liked))
   }
 }
 
@@ -184,8 +214,26 @@ struct ModelScreen: View {
         LabeledContent("Library", value: model.libraryName)
         LabeledContent("Folder", value: model.path ?? "Root").textSelection(.enabled)
         LabeledContent("Size", value: model.size)
-        LabeledContent("Creator", value: model.creator?.name ?? "Unassigned")
-        LabeledContent("Collection", value: model.memberships.isEmpty ? "None" : model.memberships)
+        if let creator = model.creator {
+          NavigationLink {
+            Models(group: .creator(creator))
+          } label: {
+            LabeledContent("Creator", value: creator.name)
+          }
+        } else {
+          LabeledContent("Creator", value: "Unassigned")
+        }
+        if let collections = model.collections, !collections.isEmpty {
+          ForEach(collections) { item in
+            NavigationLink {
+              Models(group: .collection(item))
+            } label: {
+              LabeledContent("Collection", value: item.name)
+            }
+          }
+        } else {
+          LabeledContent("Collection", value: "None")
+        }
       }
       Section("Files") {
         ForEach(model.files ?? []) { file in
@@ -211,7 +259,7 @@ struct ModelScreen: View {
       }
     }.sheet(item: $action) { operation in
       OperationSheet(operation: operation, model: actionModel, deleted: { dismiss() })
-    }.navigationTitle("Model").navigationBarTitleDisplayMode(.inline)
+    }.pocketTitle("Model")
   }
 }
 struct ModelEditor: View {
@@ -234,6 +282,6 @@ struct ModelEditor: View {
           "models/" + model.id, ["name": name.clean, "notes": notes.nullable], method: "PATCH")
         dismiss()
       }.disabled(name.clean.isEmpty)
-    }.navigationTitle("Edit model")
+    }.pocketTitle("Edit model")
   }
 }
