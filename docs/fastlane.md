@@ -43,6 +43,9 @@ Android reruns ScreenTest even with a warm Gradle cache. iOS uses a new
 temporary iPhone 17 simulator, runs the shared scheme's Debug UI tests and
 exports named attachments from `fastlane/output/Workshop.xcresult`. The test
 uses fixed demo dates and bypasses saved credentials on the welcome screen.
+It checks real tab taps and queue filtering, then launches directly into each
+secondary tab for capture so that tab transitions cannot affect the images.
+The simulator clock uses 10:41 to avoid a locale-dependent leading zero.
 The simulator is deleted on exit. No printer or server is required.
 
 Set `POCKET_DEVICE` and `POCKET_RUNTIME` to select an installed combination.
@@ -77,8 +80,8 @@ independently. Each runs `smoke` once and then `compare_references` against
 the seven reviewed images in `fastlane/references/<platform>`. The comparison
 uses the PR checkout, so reviewers should inspect changes to those PNGs.
 Use reviewed captures from the corresponding GitHub runner for each platform.
-The iOS simulator's clock format and navigation controls can differ between
-hosts, and Android artwork can differ by one colour value on Linux and macOS.
+Use the same iPhone model and runtime for iOS captures. Android artwork
+can differ by one colour value on Linux and macOS.
 Use `visual` with a local baseline for development on another host.
 Local `baseline` never changes these files. A missing reference, changed size
 or pixel difference fails the job. Download the `visual-review-<platform>`

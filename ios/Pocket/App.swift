@@ -60,7 +60,18 @@ struct Dashboard: View {
   @Environment(\.scenePhase) var phase
   let disconnect: () -> Void
   @State private var account = false
-  @State private var tab = 0
+  @State private var tab: Int = {
+    #if DEBUG
+      let process = ProcessInfo.processInfo
+      if process.arguments.contains("-PocketUITest"),
+        let value = process.environment["POCKET_INITIAL_TAB"],
+        let index = Int(value), (0...4).contains(index)
+      {
+        return index
+      }
+    #endif
+    return 0
+  }()
   var body: some View {
     TabView(selection: $tab) {
       section("Models", "square.grid.2x2", "model:read", 0) { Models() }

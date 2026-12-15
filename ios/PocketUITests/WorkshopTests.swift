@@ -39,14 +39,14 @@ final class WorkshopTests: XCTestCase {
     capture("model-details")
     app.navigationBars.buttons.firstMatch.tap()
 
-    for (tab, content) in [
+    let tabs = [
       ("Queue", "Planetary gear"), ("Filaments", "Lagoon"),
       ("Prints", "Studio MK4S"), ("Printers", "Voron 2.4")
-    ] {
+    ]
+    for (tab, content) in tabs {
       app.tabBars.buttons[tab].tap()
       XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 5))
       _ = find(content)
-      capture(tab.lowercased())
       if tab == "Queue" {
         app.buttons["Closed"].tap()
         _ = find("Pleated shade")
@@ -54,6 +54,19 @@ final class WorkshopTests: XCTestCase {
       }
     }
 
+    // Exercise real tab taps above, but capture the resting tab bar without
+    // carrying the previous tab's glass animation into the next screenshot.
+    for (index, item) in tabs.enumerated() {
+      let (tab, content) = item
+      app.launchEnvironment["POCKET_INITIAL_TAB"] = String(index + 1)
+      app.launch()
+      XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.tabBars.buttons[tab].isSelected)
+      _ = find(content)
+      capture(tab.lowercased())
+    }
+
+    app.launchEnvironment.removeValue(forKey: "POCKET_INITIAL_TAB")
     app.launchArguments.append("-PocketSetup")
     app.launch()
     _ = find("Get started")

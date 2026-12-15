@@ -11,7 +11,7 @@ device=$(xcrun simctl create PocketQA "${POCKET_DEVICE:-iPhone 17}" ${POCKET_RUN
 trap 'xcrun simctl delete "$device"' EXIT
 xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device"
-xcrun simctl status_bar "$device" override --time 9:41
+xcrun simctl status_bar "$device" override --time 10:41
 xcodebuild -quiet -project 'PrintBench Pocket.xcodeproj' -scheme Pocket \
   -configuration Debug -destination "platform=iOS Simulator,id=$device" \
   -derivedDataPath "${DERIVED_DATA_PATH:-$PWD/DerivedData}" \
