@@ -37,3 +37,26 @@ disposable instance with synthetic data and limited tokens.
 
 For release candidates open Release on a clean simulator and confirm it goes
 to setup without the demo workshop.
+
+## Android
+
+Run `./android/verify.sh` from the root with JDK 17, Python 3, Android SDK
+platform 36 and Build Tools 35.0.0. The wrapper downloads Gradle. The first
+test run also downloads Robolectric’s API 35 runtime. No emulator, server,
+printer or release signing key is needed.
+
+- API tests use a loopback mock server to verify direct HTTPS addresses,
+  rejection of redirects and bad credentials, and unique idempotency keys.
+- Debug tests exercise the synthetic workshop, creator filtering, queue
+  cancellation and deletion, catalogue temperatures, spool history, print
+  deductions, read-only access and explicit printer confirmation.
+- Release tests check that a clean install opens setup. The verification
+  script checks both APKs for the expected presence or absence of the
+  workshop class and eight gallery files. The welcome vase is shared artwork.
+- Both variants run Android lint. GitHub uploads reports and demo-only
+  screenshots from `android/app/build/screenshots/` for visual review.
+
+Before publishing, check TalkBack, large font sizes, light and dark themes,
+rotation, notification permissions, lock-screen refresh and disconnect on a
+device. Use disposable credentials for HTTPS restore and offline recovery.
+Only use the offline demo for printer job actions.

@@ -1,13 +1,24 @@
 # PrintBench Pocket
 
-This guide applies to all contributors and coding agents. Pocket is a native
-iPhone client for PrintBench API v1. It targets iOS 17 and later, uses SwiftUI
-and has no external package dependencies. Work from this repository alone.
+This guide applies to all contributors and coding agents. Pocket has native
+clients for PrintBench API v1 on iOS 17+ and Android 8.0+. Work from this
+repository alone. Shared repository policies and workflows live at the root.
+
+## Android project map
+
+Open `android/` in Android Studio. The Kotlin and Jetpack Compose app lives in
+`android/app/src/main/`. The offline workshop lives in `src/debug/` and shares
+the iOS demo artwork. Release opens connection setup and excludes the workshop.
+Keep the saved connection encrypted with an Android Keystore key.
+
+Run `./android/verify.sh` from the repository root to check both APKs, run
+Robolectric tests and lint both variants. See [Android checks](docs/testing.md#android)
+for SDK requirements and device coverage.
 
 ## iOS project map
 
-Keep iOS sources, resources and build scripts in `ios/`. The `android/` directory
-is reserved for future work. Shared repository policies and workflows live at the root.
+Keep iOS sources, resources and build scripts in `ios/`. The SwiftUI app has
+no external package dependencies.
 
 | Location | Responsibility |
 | --- | --- |

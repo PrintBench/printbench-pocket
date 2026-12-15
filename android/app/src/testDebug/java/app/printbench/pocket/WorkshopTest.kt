@@ -1,0 +1,78 @@
+package app.printbench.pocket
+
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class WorkshopTest {
+    private val api = Workshop(ApplicationProvider.getApplicationContext())
+
+    @Test
+    fun collectionAndTransferStayLinked() = runBlocking {
+        api.call("models/Vase/collections/Gift ideas", method = "PUT")
+        api.call(
+            "models/Vase/move",
+            method = "POST",
+            body = row("destinationLibraryId" to "Workshop"),
+        )
+        val models = api.call("models", mapOf("collectionId" to "Gift ideas")).items("data")
+        assertEquals("Workshop", models.first { it.id == "Vase" }.str("libraryName"))
+        assertFalse(validLink("https://user@example.org"))
+        val job =
+            api.call(
+                "imports",
+                method = "POST",
+                body = row("url" to "https://printables.com/model/demo", "libraryId" to "Home"),
+            )
+        assertEquals("complete", api.call("imports/${job.id}").str("state"))
+    }
+
+    @Test
+    fun completingRequestOnlyLogsOnePrint() = runBlocking {
+        repeat(2) { api.call("queue/q0", method = "PATCH", body = row("status" to "done")) }
+        assertEquals(6, api.call("prints").items("data").size)
+        assertTrue(finished("queue/q0", "done"))
+        assertFalse(finished("prints/r0", "in_progress"))
+        api.call("queue/q0", method = "DELETE")
+        assertFalse(api.call("queue").items("data").any { it.id == "q0" })
+    }
+
+    @Test
+    fun measurementAndDeductionSurviveArchiving() = runBlocking {
+        val pla = api.call("filament-catalog").items("data").first()
+        assertEquals("215", pla.suggestion("Print"))
+        api.call("spools/s0/measurements", method = "POST", body = row("remaining" to 200))
+        val data = printData("success", "", "", "10", "Vase", "s0", "75.5")
+        assertFalse(data.has("filamentUsed"))
+        api.call("prints", method = "POST", body = data)
+        val history = api.call("spools/s0/history")
+        assertEquals(124.5, history.getJSONObject("spool").getDouble("remaining"), 0.001)
+        assertEquals("Print logged", history.items("changes").first().str("reason"))
+        api.call("filaments/f0", method = "DELETE")
+        assertFalse(api.call("filaments").items("data").any { it.id == "f0" })
+        assertEquals(
+            75.5,
+            api.call("prints").items("data").first().getDouble("filamentUsed"),
+            0.001,
+        )
+    }
+
+    @Test
+    fun deletingTrackedRequestClearsNotification() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val tracker = Tracker(context, api)
+        val target = Target("queue/q0", "Helix vase")
+        tracker.refresh(target, starting = true)
+        assertEquals(target, Tracker(context, api).target)
+        val bench = Bench(api, demoSession(context).second, this, tracker) {}
+        bench.write(target.path, method = "DELETE")
+        assertNull(tracker.target)
+        assertNull(Tracker(context, api).target)
+    }
+}
