@@ -13,8 +13,9 @@ and build number, and checks that the demo gallery ships only in Debug.
 It writes to `ios/DerivedData/` by default. Set `DERIVED_DATA_PATH` to use an
 isolated build directory. No signing credentials or server are required.
 
-There is no XCTest target yet. Successful compilation cannot confirm screen
-behaviour. For new checks, name the user action or contract at risk, reproduce
+The shared scheme includes PocketUITests. Run the [fastlane smoke lane](fastlane.md)
+to check demo navigation, model details, queue filtering and clean setup. The
+build script alone does not run UI tests. For new checks, name the user action or contract at risk, reproduce
 the failure when possible and explain how the check catches it. Never remove
 or weaken a check to make CI pass.
 

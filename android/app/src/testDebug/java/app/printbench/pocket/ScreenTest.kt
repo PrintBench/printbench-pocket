@@ -22,6 +22,14 @@ class ScreenTest {
 
     private fun back() = ui.onNodeWithContentDescription("Back").performClick()
 
+    private fun waitForThumbnails() {
+        // The image is decoded on Dispatchers.IO, outside Compose's idle tracking.
+        ui.waitUntil(timeoutMillis = 5_000) {
+            ui.onAllNodesWithTag("thumbnail-placeholder", useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty()
+        }
+    }
+
     private fun screenshot(name: String) {
         ui.waitForIdle()
         val dest = File("build/screenshots/$name.png")
@@ -39,9 +47,12 @@ class ScreenTest {
     @Test
     fun workshopNavigationAndCancelDeletion() {
         ui.onNodeWithText("Helix vase").assertIsDisplayed()
+        waitForThumbnails()
         screenshot("models")
         tap("Helix vase")
         ui.onNodeWithText("Add to queue").assertExists()
+        waitForThumbnails()
+        screenshot("model-details")
         ui.onNodeWithText("Rowan Lee").performScrollTo().performClick()
         ui.onNodeWithText("Planetary gear").assertDoesNotExist()
         ui.onNodeWithText("Helix vase").assertIsDisplayed()
@@ -75,8 +86,14 @@ class ScreenTest {
     fun setupRejectsInsecureServerBeforeTokenEntry() {
         tap("Demo")
         tap("Set up my server")
+        // The saved-connection check runs on Dispatchers.IO after setup appears.
+        val start = hasText("Get started  →") and isEnabled()
+        ui.waitUntil(timeoutMillis = 5_000) {
+            ui.onAllNodes(start).fetchSemanticsNodes().size == 1
+        }
+        ui.onNode(start).assertIsDisplayed()
         screenshot("welcome")
-        tap("Get started  →")
+        ui.onNode(start).performClick()
         ui.onNode(hasSetTextAction()).performTextInput("http://example.org")
         tap("Continue  →")
         ui.onNodeWithText("Use HTTPS to protect your API token.").assertExists()

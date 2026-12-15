@@ -12,6 +12,16 @@ Native clients for PrintBench’s v1 API. The iPhone app uses SwiftUI, ActivityK
 
 Run the commands below from the repository root.
 
+## Development automation
+
+With Ruby 3.3+ and Bundler 4, run `bundle install` and `bundle exec fastlane lanes`.
+Use `bundle exec fastlane verify` for both builds or `bundle exec fastlane smoke`
+for offline UI checks and screenshots. See the [fastlane guide](docs/fastlane.md)
+for individual platforms, visual comparisons and local release preparation.
+The existing platform scripts still work without Ruby.
+[**Pocket UI**](docs/fastlane.md#github-actions) checks PRs for visual changes.
+Run it manually in GitHub Actions to download all 14 screenshots.
+
 ## Release independence
 
 Pocket builds from this repository alone. Its version, build number and release tags are independent of the PrintBench server. Keep the Pocket and PocketLive targets on the same app version and build number. Server compatibility depends on the v1 API and the token permissions listed below.

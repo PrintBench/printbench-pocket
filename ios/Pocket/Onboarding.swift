@@ -86,6 +86,12 @@ struct Connect: View {
       }
     }.task {
       guard restoring else { return }
+      #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-PocketUITest") {
+          restoring = false
+          return
+        }
+      #endif
       saved = Credentials.load()
       if let saved {
         address = saved.server.absoluteString

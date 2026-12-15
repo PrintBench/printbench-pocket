@@ -1,0 +1,87 @@
+require_relative "versions"
+require_relative "screens"
+
+def android_sdk
+  local = File.expand_path("~/Library/Android/sdk")
+  ENV["ANDROID_HOME"] ||= local if !ENV["ANDROID_SDK_ROOT"] && File.directory?(local)
+end
+
+def check_build(target, version = nil)
+  android_sdk if target == :android
+  command = ["../#{target == :ios ? 'ios/scripts' : 'android'}/verify.sh"]
+  if version
+    prefix = target == :ios ? "RELEASE_TAG=v" : "ANDROID_RELEASE_TAG=android-v"
+    command.unshift("env", prefix + Versions.validate(target, version))
+  end
+  sh(*command)
+end
+
+desc "Run both complete verification scripts"
+lane :verify do
+  check_build(:android)
+  check_build(:ios)
+end
+
+desc "Check both intended tags against the built products"
+lane :release_check do |options|
+  ios = Versions.validate(:ios, options[:ios])
+  android = Versions.validate(:android, options[:android])
+  check_build(:android, android)
+  check_build(:ios, ios)
+end
+
+[:ios, :android].each do |target|
+  platform target do
+    desc "Build Debug and Release and run existing checks"
+    lane :build do
+      check_build(target)
+    end
+
+    desc "Verify a proposed release version without editing files"
+    lane :release_check do |options|
+      check_build(target, Versions.validate(target, options[:version]))
+    end
+
+    desc "Update the version, increment the build number and verify locally"
+    lane :prepare_release do |options|
+      version = options[:version]
+      number = Versions.prepare(target, version)
+      check_build(target, version)
+      FileUtils.mkdir_p("output")
+      File.write("output/#{target}-#{version}.md", <<~NOTES)
+        # Pocket #{target} #{version} (build #{number})
+
+        - Changes to review
+        - Server compatibility and token scopes
+        - Device checks and known limitations
+      NOTES
+    end
+  end
+end
+
+desc "Exercise the offline workshop and capture screenshots"
+lane :smoke do |options|
+  android_sdk
+  Screens.capture(options)
+end
+
+desc "Capture fresh demo screenshots using the smoke tests"
+lane :screenshots do |options|
+  smoke(options)
+end
+
+desc "Save the last reviewed capture as a local baseline"
+lane :baseline do |options|
+  Screens.record(options)
+end
+
+desc "Run smoke tests and compare with local baselines"
+lane :visual do |options|
+  smoke(options)
+  Screens.compare(options)
+end
+
+desc "Compare existing smoke captures with reviewed repository screenshots"
+lane :compare_references do |options|
+  Screens.compare(options, references: "references")
+end

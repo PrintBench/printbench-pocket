@@ -14,3 +14,11 @@ DerivedData/
 .env
 .env.*
 !.env.example
+
+# Local fastlane dependencies and test output
+/.bundle/
+/vendor/bundle/
+/fastlane/report.xml
+/fastlane/README.md
+/fastlane/output/
+/fastlane/baselines/

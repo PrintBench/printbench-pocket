@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight.Companion.Bold
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -45,7 +46,12 @@ private fun Bench.Thumbnail(model: Row) {
         contentAlignment = Alignment.Center,
     ) {
         bitmap?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-            ?: Icon(Icons.Outlined.ViewInAr, null, Modifier.size(36.dp), tint = bench)
+            ?: Icon(
+                Icons.Outlined.ViewInAr,
+                null,
+                Modifier.size(36.dp).testTag("thumbnail-placeholder"),
+                tint = bench,
+            )
     }
 }
 

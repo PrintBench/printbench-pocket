@@ -44,3 +44,8 @@ dependencies {
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
+
+// Keep workshop dates stable for screenshot comparisons.
+tasks.withType<Test>().configureEach {
+    systemProperty("pocket.demoDate", "2026-01-15")
+}

@@ -43,7 +43,10 @@ class Workshop(private val context: Context) : Api {
     override val demo = true
     override val server = "Demo workshop"
 
-    private fun date(offset: Int = 0) = LocalDate.now().plusDays(offset.toLong()).toString()
+    private fun date(offset: Int = 0): String {
+        val today = System.getProperty("pocket.demoDate")?.let { LocalDate.parse(it) } ?: LocalDate.now()
+        return today.plusDays(offset.toLong()).toString()
+    }
 
     private fun named(names: List<String>) = names.map { row("id" to it, "name" to it) }
 
