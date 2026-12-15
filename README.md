@@ -2,12 +2,26 @@
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE)
 
-A native iPhone client for PrintBench's v1 API. Requires iOS 17 or later.
-The app uses SwiftUI, ActivityKit and WidgetKit with no third-party dependencies.
+Native clients for PrintBench’s v1 API. The iPhone app uses SwiftUI, ActivityKit and WidgetKit on iOS 17 or later. The [Android app](android/) uses Kotlin and Jetpack Compose on Android 8.0 or later.
 
 ## Release independence
 
 Pocket builds from this repository alone. Its version, build number and release tags are independent of the PrintBench server. Keep the Pocket and PocketLive targets on the same app version and build number. Server compatibility depends on the v1 API and the token permissions listed below.
+
+## Run on Android
+
+Open `android/` in Android Studio or use JDK 17, Android SDK platform 36 and Build Tools 35.0.0. Set `ANDROID_HOME` to your SDK directory. From the repository root run the following commands.
+
+```sh
+cd android
+./gradlew assembleDebug
+```
+
+Install `app/build/outputs/apk/debug/app-debug.apk` to explore the offline demo. It uses a separate application ID so it can coexist with Release. Tap **Demo → Set up my server** for real setup. Follow steps 2–5 below with the same server and permissions. Android encrypts the connection with an Android Keystore key. Use the PrintBench mark to disconnect.
+
+Choose **Start tracking** on an open request, active print or printer and grant notification permission. Pocket refreshes the notification every 20 seconds while open. Use **Refresh** on the notification for a background reading. Lock-screen visibility follows Android settings. Only the recorded status or printer state is shown.
+
+Run [Android checks](docs/testing.md#android) without an emulator. GitHub Actions provides the debug APK and screen captures. The [Android release process](docs/releasing.md#android-apk) signs the production APK and creates a draft on GitHub.
 
 ## Run the demo in Xcode
 
