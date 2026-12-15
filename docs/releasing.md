@@ -6,7 +6,7 @@ matching server release or server credentials are needed.
 1. On a release branch update `MARKETING_VERSION` and increment
    `CURRENT_PROJECT_VERSION` in both configurations of Pocket and PocketLive.
    Use a numeric two- or three-part version, for example `1.0` or `1.0.1`.
-2. Run `RELEASE_TAG=v1.0 ./scripts/verify.sh` using the intended tag.
+2. Run `RELEASE_TAG=v1.0 ./ios/scripts/verify.sh` using the intended tag.
    Complete the [screen checks](testing.md) and record server compatibility,
    relevant token scopes and any limitations in the release notes.
 3. After review and merge, tag the reviewed commit on main with the exact
