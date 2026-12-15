@@ -61,3 +61,8 @@ final checkpoint run `./ios/scripts/verify.sh` once from the repository root.
 See [testing](docs/testing.md), [releasing](docs/releasing.md) and
 [security reporting](SECURITY.md). Never publish a release or change signing
 credentials as a side effect of a code change.
+
+For offline UI changes use [fastlane](docs/fastlane.md) to run
+`bundle exec fastlane smoke target:ios` or `target:android`. Compare with
+`visual` when a reviewed baseline exists. Inspect differences before updating
+baselines. Keep the full verification scripts and manual device checks.

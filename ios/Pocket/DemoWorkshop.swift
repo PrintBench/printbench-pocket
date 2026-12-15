@@ -34,7 +34,9 @@
     private var states = ["p0": "Printing", "p1": "Ready", "p2": "Offline"]
 
     private static func date(_ days: Int = 0) -> String {
-      Date.now.addingTimeInterval(Double(days) * 86400).ISO8601Format()
+      let today = ProcessInfo.processInfo.arguments.contains("-PocketUITest")
+        ? Date(timeIntervalSince1970: 1_768_435_200) : Date.now
+      return today.addingTimeInterval(Double(days) * 86400).ISO8601Format()
     }
     init() {
       let library = [

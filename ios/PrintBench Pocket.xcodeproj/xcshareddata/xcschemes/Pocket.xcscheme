@@ -37,6 +37,15 @@
          </BuildableReference>
       </MacroExpansion>
       <Testables>
+         <TestableReference skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "48648C2074554AF6A796F926"
+               BuildableName = "PocketUITests.xctest"
+               BlueprintName = "PocketUITests"
+               ReferencedContainer = "container:PrintBench Pocket.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

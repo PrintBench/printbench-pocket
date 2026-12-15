@@ -1,0 +1,83 @@
+name: Pocket UI
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pocket-ui-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  workshop:
+    name: ${{ matrix.target }} workshop
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: ios
+            runner: macos-26
+          - target: android
+            runner: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    env:
+      FASTLANE_SKIP_UPDATE_CHECK: '1'
+      FASTLANE_OPT_OUT_USAGE: '1'
+      POCKET_DEVICE: iPhone 17
+      POCKET_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-4
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+          bundler-cache: true
+      - name: Select Xcode for the iOS 26.4 simulator
+        if: matrix.target == 'ios'
+        run: |
+          echo "DEVELOPER_DIR=/Applications/Xcode_26.4.app/Contents/Developer" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v5
+        if: matrix.target == 'android'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        if: matrix.target == 'android'
+      - name: Install Android platform and build tools
+        if: matrix.target == 'android'
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"'
+
+      - name: Run offline UI tests
+        if: github.event_name == 'pull_request'
+        run: bundle exec fastlane smoke target:${{ matrix.target }}
+      - name: Detect visual regressions
+        if: github.event_name == 'pull_request'
+        run: bundle exec fastlane compare_references target:${{ matrix.target }}
+      - name: Save failed comparison for review
+        if: failure() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: visual-review-${{ matrix.target }}
+          path: |
+            fastlane/references/${{ matrix.target }}/*.png
+            fastlane/output/${{ matrix.target }}/*.png
+            fastlane/output/diffs/${{ matrix.target }}/*.png
+          retention-days: 14
+
+      - name: Capture seven workshop screenshots
+        if: github.event_name == 'workflow_dispatch'
+        run: bundle exec fastlane screenshots target:${{ matrix.target }}
+      - name: Downloadable screenshots
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: pocket-screenshots-${{ matrix.target }}
+          path: fastlane/output/${{ matrix.target }}/*.png
+          if-no-files-found: error
+          retention-days: 14

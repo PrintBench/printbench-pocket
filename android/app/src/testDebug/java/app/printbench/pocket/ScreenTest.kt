@@ -22,6 +22,14 @@ class ScreenTest {
 
     private fun back() = ui.onNodeWithContentDescription("Back").performClick()
 
+    private fun waitForThumbnails() {
+        // The image is decoded on Dispatchers.IO, outside Compose's idle tracking.
+        ui.waitUntil(timeoutMillis = 5_000) {
+            ui.onAllNodesWithTag("thumbnail-placeholder", useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty()
+        }
+    }
+
     private fun screenshot(name: String) {
         ui.waitForIdle()
         val dest = File("build/screenshots/$name.png")
@@ -39,9 +47,12 @@ class ScreenTest {
     @Test
     fun workshopNavigationAndCancelDeletion() {
         ui.onNodeWithText("Helix vase").assertIsDisplayed()
+        waitForThumbnails()
         screenshot("models")
         tap("Helix vase")
         ui.onNodeWithText("Add to queue").assertExists()
+        waitForThumbnails()
+        screenshot("model-details")
         ui.onNodeWithText("Rowan Lee").performScrollTo().performClick()
         ui.onNodeWithText("Planetary gear").assertDoesNotExist()
         ui.onNodeWithText("Helix vase").assertIsDisplayed()
