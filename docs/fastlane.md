@@ -76,9 +76,10 @@ Continue the [manual checks](testing.md), including accessibility and Live Activ
 independently. Each runs `smoke` once and then `compare_references` against
 the seven reviewed images in `fastlane/references/<platform>`. The comparison
 uses the PR checkout, so reviewers should inspect changes to those PNGs.
-Use the Linux runner captures for Android references. Local macOS rendering
-can differ by one colour value on scaled artwork. Use `visual` with a local
-baseline for development on another platform.
+Use reviewed captures from the corresponding GitHub runner for each platform.
+The iOS simulator's clock format and navigation controls can differ between
+hosts, and Android artwork can differ by one colour value on Linux and macOS.
+Use `visual` with a local baseline for development on another host.
 Local `baseline` never changes these files. A missing reference, changed size
 or pixel difference fails the job. Download the `visual-review-<platform>`
 artifact for expected and actual images plus any same-size diffs.
