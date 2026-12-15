@@ -7,7 +7,7 @@ Use [Support](SUPPORT.md) for questions and [Security](SECURITY.md) for private 
 
 1. Install Xcode with an iOS Simulator runtime on macOS. Select the full Xcode
    installation for command-line builds and complete its first-launch setup.
-2. Open `PrintBench Pocket.xcodeproj`, choose **Pocket** and select an iPhone
+2. Open `ios/PrintBench Pocket.xcodeproj`, choose **Pocket** and select an iPhone
    simulator. Run Debug to explore the demo without a server or Apple signing team.
 3. For API work, follow the [connection guide](README.md#connect-to-printbench)
    with a disposable instance and a minimally scoped personal token. Keep local
@@ -25,7 +25,7 @@ describe the user-visible result. Include sanitised screenshots for visual
 changes and note any new API requirements or older-server behaviour. Update
 the README when setup, permissions or supported actions change.
 
-Follow the [testing guide](docs/testing.md). Run `./scripts/verify.sh` before
+Follow the [testing guide](docs/testing.md). Run `./ios/scripts/verify.sh` before
 submitting and list which scenarios you exercised. CI builds both configurations
 and checks the embedded extension. Manual device checks still matter for Live
 Activities. Mark any checks you could not run.

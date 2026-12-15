@@ -5,6 +5,14 @@
 A native iPhone client for PrintBench's v1 API. Requires iOS 17 or later.
 The app uses SwiftUI, ActivityKit and WidgetKit with no third-party dependencies.
 
+## Repository layout
+
+- [ios/](ios/) contains the iPhone app, Live Activity extension, Xcode project, demo artwork and build scripts.
+- `android/` is reserved for a future Android app. It is empty and will appear in Git once it contains files.
+- `docs/` and `.github/` hold project documentation and repository automation.
+
+Run the commands below from the repository root.
+
 ## Release independence
 
 Pocket builds from this repository alone. Its version, build number and release tags are independent of the PrintBench server. Keep the Pocket and PocketLive targets on the same app version and build number. Server compatibility depends on the v1 API and the token permissions listed below.
@@ -19,7 +27,7 @@ Release builds exclude the simulator data and sample gallery. They always use th
 
 ## Connect to PrintBench
 
-1. Open `PrintBench Pocket.xcodeproj` in Xcode, select the **Pocket** scheme and pick an iPhone simulator. For a physical iPhone, set the signing team for both targets. If you change the app bundle ID, keep the extension ID under it with the `.live` suffix.
+1. Open `ios/PrintBench Pocket.xcodeproj` in Xcode, select the **Pocket** scheme and pick an iPhone simulator. For a physical iPhone, set the signing team for both targets. If you change the app bundle ID, keep the extension ID under it with the `.live` suffix.
 2. In PrintBench on desktop, create a personal API token in Account settings. Choose the access needed below. Your account role still applies.
 3. Choose **Get started** and enter the HTTPS URL of your instance. Include any reverse proxy path. Pocket also accepts an address ending in `/api/v1`. Use a direct address with a trusted certificate. Redirects are refused. For local simulator development, HTTP works on loopback, for example `http://127.0.0.1:3000`.
 4. Choose **Continue**, paste the token and select **Verify connection**. The token guide links to your server’s Account settings. Review the account name and access for each tab before choosing **Open PrintBench** to save the connection.
@@ -61,10 +69,10 @@ Queue and print statuses reflect PrintBench records. Printer probes report reach
 
 ## Verification
 
-Build both targets from this directory with a simulator installed.
+Build both iOS targets from the repository root with a simulator installed.
 
 ```sh
-xcodebuild -project 'PrintBench Pocket.xcodeproj' -scheme Pocket \
+xcodebuild -project 'ios/PrintBench Pocket.xcodeproj' -scheme Pocket \
   -destination 'generic/platform=iOS Simulator' build
 ```
 
