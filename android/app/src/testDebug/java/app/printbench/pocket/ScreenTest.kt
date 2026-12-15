@@ -86,8 +86,14 @@ class ScreenTest {
     fun setupRejectsInsecureServerBeforeTokenEntry() {
         tap("Demo")
         tap("Set up my server")
+        // The saved-connection check runs on Dispatchers.IO after setup appears.
+        val start = hasText("Get started  →") and isEnabled()
+        ui.waitUntil(timeoutMillis = 5_000) {
+            ui.onAllNodes(start).fetchSemanticsNodes().size == 1
+        }
+        ui.onNode(start).assertIsDisplayed()
         screenshot("welcome")
-        tap("Get started  →")
+        ui.onNode(start).performClick()
         ui.onNode(hasSetTextAction()).performTextInput("http://example.org")
         tap("Continue  →")
         ui.onNodeWithText("Use HTTPS to protect your API token.").assertExists()
