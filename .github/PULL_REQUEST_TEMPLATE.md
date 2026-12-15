@@ -9,7 +9,7 @@ Link updated documentation or explain why none is needed. -->
 
 ## Verification
 
-- [ ] Ran `./scripts/verify.sh` for Debug and Release.
+- [ ] Ran `./ios/scripts/verify.sh` for Debug and Release.
 - [ ] Exercised the affected scenarios from [the testing guide](../docs/testing.md).
 
 <!-- Describe the scenario, previous failure, result, device and iOS version.

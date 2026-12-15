@@ -2,7 +2,7 @@
 
 Plan work in complete screens or feature slices. Exercise the affected rows
 below after each slice. Fix failures and repeat the affected checks. Before
-handoff run `./scripts/verify.sh` once for the full build. Record any missing
+handoff run `./ios/scripts/verify.sh` once for the full build. Record any missing
 device or server coverage in the pull request.
 
 ## Build contract
@@ -10,7 +10,7 @@ device or server coverage in the pull request.
 The script builds Debug and Release with the shared Pocket scheme for the
 generic iOS Simulator. It checks the embedded extension’s identifier, version
 and build number, and checks that the demo gallery ships only in Debug.
-It writes to `DerivedData/` by default. Set `DERIVED_DATA_PATH` to use an
+It writes to `ios/DerivedData/` by default. Set `DERIVED_DATA_PATH` to use an
 isolated build directory. No signing credentials or server are required.
 
 There is no XCTest target yet. Successful compilation cannot confirm screen

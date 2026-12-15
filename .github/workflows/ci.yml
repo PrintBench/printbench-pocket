@@ -22,4 +22,4 @@ jobs:
           persist-credentials: false
       - run: xcodebuild -version
       - name: Build Pocket and verify the embedded Live Activity
-        run: ./scripts/verify.sh
+        run: ./ios/scripts/verify.sh

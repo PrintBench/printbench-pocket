@@ -17,12 +17,12 @@ jobs:
       - name: Verify both builds and the tag
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-        run: ./scripts/verify.sh
+        run: ./ios/scripts/verify.sh
       - name: Package source and Release simulator app
         run: |
           mkdir -p dist simulator
           git archive --format=zip --prefix=PrintBench-Pocket/ -o dist/PrintBench-Pocket-source.zip HEAD
-          cp -R DerivedData/Build/Products/Release-iphonesimulator/Pocket.app simulator/
+          cp -R ios/DerivedData/Build/Products/Release-iphonesimulator/Pocket.app simulator/
           cp -R LICENSE LICENSES simulator/
           ditto -c -k --keepParent simulator dist/PrintBench-Pocket-simulator.zip
           cd dist
