@@ -8,7 +8,7 @@ or commit, iOS version and PrintBench server version where relevant.
 
 Please do not open a public issue or pull request for a suspected vulnerability.
 Use **Security → Report a vulnerability** in this repository when available.
-If private reporting is unavailable, email [support@owl-media.co.uk](mailto:support@owl-media.co.uk)
+If private reporting is unavailable, email [support@printbench.app](mailto:support@printbench.app)
 with the subject **PrintBench Pocket security report**. Start with a brief
 description and request a private exchange before sending sensitive material.
 
