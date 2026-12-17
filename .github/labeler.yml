@@ -1,0 +1,43 @@
+ios:
+  - changed-files:
+      - any-glob-to-any-file:
+          - ios/**
+          - fastlane/references/ios/**
+
+android:
+  - changed-files:
+      - any-glob-to-any-file:
+          - android/**
+          - fastlane/references/android/**
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - docs/**
+          - '**/*.md'
+
+github_actions:
+  - changed-files:
+      - any-glob-to-any-file:
+          - .github/workflows/**
+          - .github/labeler.yml
+          - .github/dependabot.yml
+
+scripts:
+  - changed-files:
+      - any-glob-to-any-file:
+          - ios/scripts/**
+          - android/verify.sh
+          - fastlane/Fastfile
+          - fastlane/**/*.rb
+
+tests:
+  - changed-files:
+      - any-glob-to-any-file:
+          - ios/PocketUITests/**
+          - 'android/app/src/test*/**'
+          - android/app/src/androidTest/**
+          - fastlane/references/**
+          - ios/scripts/verify.sh
+          - android/verify.sh
+          - docs/testing.md

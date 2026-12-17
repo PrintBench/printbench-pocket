@@ -1,0 +1,49 @@
+name: Bug report
+description: Report a reproducible problem in Pocket.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report vulnerabilities through the [security policy](https://github.com/PrintBench/printbench-pocket/blob/main/SECURITY.md).
+        Remove tokens, private addresses and workshop data before posting.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe what you expected and what happened instead.
+    validations: { required: true }
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+    validations: { required: true }
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [iOS, Android]
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Pocket version and build
+    validations: { required: true }
+  - type: input
+    id: device
+    attributes:
+      label: Device model and OS version
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection mode
+      options: [Demo workshop, Connected to a server, Connection setup]
+  - type: input
+    id: server
+    attributes:
+      label: PrintBench server version and relevant scope names
+      description: Fill this in for connection or server issues. Omit the token and server address.
+  - type: textarea
+    id: attachments
+    attributes:
+      label: Redacted screenshots or logs

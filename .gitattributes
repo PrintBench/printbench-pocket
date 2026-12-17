@@ -1,0 +1,12 @@
+# Normalise text in Git and keep scripts and workflow YAML on LF.
+* text=auto
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+android/gradlew text eol=lf
+
+# Assets and build tooling binaries.
+*.png binary
+*.jpg binary
+*.webp binary
+*.jar binary

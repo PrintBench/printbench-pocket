@@ -11,9 +11,10 @@ For server deployment and upgrades, see the [PrintBench documentation](https://d
 - **Stale Live Activity?** Open Pocket or request a refresh. See
   [Live Activities](README.md#live-activities) for background limits.
 
-Search this repository’s Issues first. For a new report include Pocket version
-and build, iOS version, server version, demo or connected mode, expected result
-and steps to reproduce. Include only redacted screenshots. Never share tokens,
-private addresses, customer names or private model files.
+Search this repository’s Issues first, then choose the bug, feature or help form.
+For bug reports, include the Pocket version and build, device and OS version,
+connection mode, expected result and steps to reproduce. Include the server
+version for connection issues. Include only redacted screenshots. Never share
+tokens, private addresses, customer names or private model files.
 
 Report [security problems](SECURITY.md) and [conduct concerns](CODE_OF_CONDUCT.md) privately.

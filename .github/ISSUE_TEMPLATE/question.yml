@@ -1,0 +1,25 @@
+name: Help or question
+description: Ask about Pocket setup, access or use.
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check [SUPPORT.md](https://github.com/PrintBench/printbench-pocket/blob/main/SUPPORT.md) and existing issues first.
+        Omit tokens, private addresses and personal or workshop data.
+  - type: textarea
+    id: question
+    attributes:
+      label: What do you need help with?
+      description: Describe your goal, what you tried and where you got stuck.
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Pocket and device OS versions
+    validations: { required: true }
+  - type: input
+    id: server
+    attributes:
+      label: PrintBench server version
+      description: Fill this in if your question involves connecting to a server.
