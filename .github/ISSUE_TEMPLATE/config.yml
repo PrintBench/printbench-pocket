@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/PrintBench/printbench-pocket/blob/main/SECURITY.md
+    about: Follow Pocket’s private reporting instructions.
+  - name: PrintBench server setup
+    url: https://docs.printbench.app/deploy/
+    about: Find server deployment and upgrade guidance.
