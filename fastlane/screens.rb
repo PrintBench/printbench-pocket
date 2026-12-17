@@ -22,7 +22,7 @@ module Screens
       if target == "android"
         source = "../android/app/build/screenshots"
         NAMES.each { |name| FileUtils.rm_f("#{source}/#{name}.png") }
-        system("./gradlew", "testDebugUnitTest", "--tests", "app.printbench.pocket.ScreenTest",
+        system("./gradlew", "testDebugUnitTest", "--tests", "com.owlmedia.printbench.ScreenTest",
                "--rerun", chdir: "../android", exception: true)
         NAMES.each { |name| FileUtils.cp("#{source}/#{name}.png", dir) }
       else

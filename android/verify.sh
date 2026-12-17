@@ -16,7 +16,7 @@ for variant, name in [("debug", "app-debug.apk"), ("release", "app-release-unsig
     with ZipFile(root / variant / name) as apk:
         gallery = {f"assets/{item}.png" for item in ("Bowl", "Gear", "Knot", "Pendant", "Planter", "Shade", "Tower", "Vase")}
         present = gallery.intersection(apk.namelist())
-        workshop = any(b"Lapp/printbench/pocket/Workshop;" in apk.read(entry)
+        workshop = any(b"Lcom/owlmedia/printbench/Workshop;" in apk.read(entry)
                        for entry in apk.namelist() if entry.endswith(".dex"))
         if variant == "debug" and (present != gallery or not workshop):
             raise SystemExit("Debug must include the complete demo workshop")
