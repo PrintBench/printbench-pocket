@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Scheme
-   LastUpgradeVersion = "1600"
+   LastUpgradeVersion = "2730"
    version = "1.3">
    <BuildAction
       parallelizeBuildables = "YES"
@@ -37,7 +37,8 @@
          </BuildableReference>
       </MacroExpansion>
       <Testables>
-         <TestableReference skipped = "NO">
+         <TestableReference
+            skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "48648C2074554AF6A796F926"

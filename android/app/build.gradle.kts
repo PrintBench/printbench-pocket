@@ -5,10 +5,10 @@ plugins {
 }
 
 android {
-    namespace = "app.printbench.pocket"
+    namespace = "com.owlmedia.printbench"
     compileSdk = 36
     defaultConfig {
-        applicationId = "app.printbench.pocket"
+        applicationId = "com.owlmedia.printbench"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

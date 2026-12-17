@@ -33,7 +33,7 @@ struct Credentials: Codable {
 
   private static let query: [String: Any] = [
     kSecClass as String: kSecClassGenericPassword,
-    kSecAttrService as String: "app.printbench.pocket", kSecAttrAccount as String: "connection",
+    kSecAttrService as String: "com.owlmedia.printbench", kSecAttrAccount as String: "connection",
   ]
   static func load() -> Credentials? {
     var item: CFTypeRef?
