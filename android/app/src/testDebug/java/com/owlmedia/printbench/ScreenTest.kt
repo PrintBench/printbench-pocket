@@ -83,6 +83,19 @@ class ScreenTest {
     }
 
     @Test
+    fun newQueueRequestKeepsItsSelectedModel() {
+        tap("Queue")
+        ui.onNodeWithContentDescription("New request").performClick()
+        ui.onNode(hasSetTextAction() and hasText("Title")).performTextInput("Trial request")
+        tap("Choose model")
+        tap("Helix vase")
+        ui.onNodeWithText("Helix vase").assertIsDisplayed()
+        ui.onNodeWithText("Add to queue").performScrollTo().performClick()
+        tap("Trial request")
+        ui.onNodeWithText("Helix vase").assertIsDisplayed()
+    }
+
+    @Test
     fun setupRejectsInsecureServerBeforeTokenEntry() {
         tap("Demo")
         tap("Set up my server")
