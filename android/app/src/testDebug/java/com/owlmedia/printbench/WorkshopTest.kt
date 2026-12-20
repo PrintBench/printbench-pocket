@@ -34,6 +34,14 @@ class WorkshopTest {
     }
 
     @Test
+    fun modelBrowseUsesWebNameOrderAfterAnEdit() = runBlocking {
+        api.call("models/Vase", method = "PATCH", body = row("name" to "Aardvark"))
+        val models = api.call("models").items("data")
+        assertEquals("Vase", models.first().id)
+        assertEquals(models.map { it.name }.sorted(), models.map { it.name })
+    }
+
+    @Test
     fun completingRequestOnlyLogsOnePrint() = runBlocking {
         repeat(2) { api.call("queue/q0", method = "PATCH", body = row("status" to "done")) }
         assertEquals(6, api.call("prints").items("data").size)

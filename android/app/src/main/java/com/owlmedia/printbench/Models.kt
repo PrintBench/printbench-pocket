@@ -17,6 +17,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight.Companion.Bold
@@ -81,26 +83,12 @@ private fun Meta(icon: ImageVector?, value: String) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Bench.Models(group: Query = emptyMap()) {
     var query by state()
     var liked by rememberSaveable { mutableStateOf(false) }
-    Screen(
-        actions = {
-            if (group.isEmpty()) {
-                Glyph(Icons.Outlined.Add, "Import from URL") {
-                    open("Import from URL") { Transfer(null) }
-                }
-                IconButton({ liked = !liked }, enabled = query.isEmpty()) {
-                    Icon(
-                        if (liked) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
-                        if (liked) "Show all" else "Show liked",
-                        tint = if (query.isEmpty()) bench else muted,
-                    )
-                }
-            }
-        }
-    ) {
+    val grid: @Composable ColumnScope.() -> Unit = {
         val term =
             if (group.isEmpty()) searchTerm(query, "Search all models") { query = it } else ""
         val path =
@@ -161,6 +149,55 @@ fun Bench.Models(group: Query = emptyMap()) {
             }
         }
     }
+    if (group.isNotEmpty()) {
+        Screen(content = grid)
+        return
+    }
+    Column(Modifier.fillMaxSize()) {
+        val compact = with(LocalDensity.current) {
+            LocalWindowInfo.current.containerSize.width.toDp() < 360.dp || fontScale > 1.3f
+        }
+        CenterAlignedTopAppBar(
+            title = {
+                Text(
+                    tabs[tab],
+                    fontWeight = Bold,
+                    fontSize = 17.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            navigationIcon = { ConnectionButton(compact = compact) },
+            actions = {
+                Glyph(Icons.Outlined.Layers, "Collections") {
+                    open("Collections") { ModelCollections() }
+                }
+                Glyph(Icons.Outlined.Add, "Import from URL") {
+                    open("Import from URL") { Transfer(null) }
+                }
+                IconButton({ liked = !liked }, enabled = query.isEmpty()) {
+                    Icon(
+                        if (liked) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
+                        if (liked) "Show all" else "Show liked",
+                        tint = if (query.isEmpty()) bench else muted,
+                    )
+                }
+            },
+            expandedHeight = 52.dp,
+            windowInsets = WindowInsets(0),
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+        )
+        grid()
+    }
+}
+
+@Composable
+private fun Bench.ModelCollections() = Screen {
+    Feed("collections") { collection ->
+        LinkRow({ open(collection.name) { Models(mapOf("collectionId" to collection.id)) } }) {
+            Heading(collection.name)
+        }
+    }
 }
 
 fun Bench.model(id: String): Unit = open("Model") { ModelDetail(id) }
@@ -176,6 +213,7 @@ private fun Bench.modelActions(m: Row, detail: Boolean) =
         if (can("model:delete")) put("Delete model") { remove("models/${m.id}", m.name, detail) }
     }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Bench.ModelDetail(id: String) = Screen {
     val path = "models/$id"
@@ -184,8 +222,23 @@ private fun Bench.ModelDetail(id: String) = Screen {
             Thumbnail(m)
             Text(m.name, fontSize = 22.sp, fontWeight = Bold)
             Caption("${m.files} · ${m.optInt("printCount")} prints")
-            if (m.words("tags").isNotEmpty())
-                Text(m.words("tags").joinToString("  ·  "), color = bench)
+            val tags = m.words("tags")
+            if (tags.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    tags.forEach { tag ->
+                        Text(
+                            tag,
+                            Modifier.background(bench.copy(alpha = .12f), CircleShape)
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                            color = bench,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
+            }
             if (m.str("notes").isNotEmpty()) Text(m.str("notes"))
         }
         if (can("like:write")) {

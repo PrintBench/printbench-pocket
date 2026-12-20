@@ -89,12 +89,15 @@ struct Models: View {
   @State private var term = ""
   @State private var liked = false
   @State private var selection: String?
+  @State private var showingCollections = false
   var body: some View {
     Group {
       if let group {
         grid.pocketTitle(group.title)
       } else {
-        grid.searchable(text: $query, prompt: "Search all models")
+        grid.searchable(
+          text: $query, placement: .navigationBarDrawer(displayMode: .always),
+          prompt: "Search all models")
           .task(id: query) {
             do {
               try await Task.sleep(for: .milliseconds(300))
@@ -102,6 +105,11 @@ struct Models: View {
             } catch {}
           }
           .toolbar {
+            Button {
+              showingCollections = true
+            } label: {
+              Label("Collections", systemImage: "square.stack")
+            }
             Button {
               target = nil
               action = .importURL
@@ -117,6 +125,7 @@ struct Models: View {
       }
     }
     .navigationDestination(item: $selection) { ModelScreen(id: $0) }
+    .navigationDestination(isPresented: $showingCollections) { ModelCollections() }
     .sheet(item: $action) { item in OperationSheet(operation: item, model: target) }
   }
 
@@ -172,6 +181,41 @@ struct Models: View {
   }
 }
 
+private struct TagLayout: Layout {
+  private let spacing: CGFloat = 6
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let frames = frames(for: subviews, width: proposal.width ?? .infinity)
+    return CGSize(width: frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    for (view, frame) in zip(subviews, frames(for: subviews, width: bounds.width)) {
+      view.place(
+        at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+        anchor: .topLeading, proposal: ProposedViewSize(frame.size))
+    }
+  }
+
+  private func frames(for subviews: Subviews, width: CGFloat) -> [CGRect] {
+    var x: CGFloat = 0
+    var y: CGFloat = 0
+    var rowHeight: CGFloat = 0
+    return subviews.map { view in
+      let size = view.sizeThatFits(ProposedViewSize(width: width.isFinite ? width : nil, height: nil))
+      if x > 0 && x + size.width > width {
+        x = 0
+        y += rowHeight + spacing
+        rowHeight = 0
+      }
+      let frame = CGRect(origin: CGPoint(x: x, y: y), size: size)
+      x += size.width + spacing
+      rowHeight = max(rowHeight, size.height)
+      return frame
+    }
+  }
+}
+
 struct ModelScreen: View {
   @Environment(\.dismiss) private var dismiss
   @State private var action: ModelOperation?
@@ -188,7 +232,14 @@ struct ModelScreen: View {
         ).foregroundStyle(
           .secondary)
         if let tags = model.tags, !tags.isEmpty {
-          Text(tags.joined(separator: "  ·  ")).foregroundStyle(Color.bench)
+          TagLayout {
+            ForEach(tags.indices, id: \.self) { index in
+              Text(tags[index]).font(.caption.bold()).foregroundStyle(Color.bench)
+                .padding(.horizontal, 9).padding(.vertical, 4)
+                .background(Color.bench.opacity(0.12), in: Capsule())
+                .fixedSize(horizontal: false, vertical: true)
+            }
+          }
         }
         if let notes = model.notes, !notes.isEmpty { Text(notes) }
       }
@@ -283,5 +334,17 @@ struct ModelEditor: View {
         dismiss()
       }.disabled(name.clean.isEmpty)
     }.pocketTitle("Edit model")
+  }
+}
+
+private struct ModelCollections: View {
+  var body: some View {
+    Feed(path: "collections") { (collections: [NamedItem]) in
+      ForEach(collections) { collection in
+        NavigationLink(collection.name) {
+          Models(group: .collection(collection))
+        }
+      }
+    }.pocketTitle("Collections")
   }
 }
