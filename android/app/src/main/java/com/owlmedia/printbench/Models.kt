@@ -103,6 +103,16 @@ fun Bench.Models(group: Query = emptyMap()) {
     ) {
         val term =
             if (group.isEmpty()) searchTerm(query, "Search all models") { query = it } else ""
+        if (group.isEmpty()) {
+            TextButton(
+                onClick = { open("Collections") { ModelCollections() } },
+                modifier = Modifier.padding(horizontal = 16.dp),
+            ) {
+                Icon(Icons.Outlined.Layers, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Collections")
+            }
+        }
         val path =
             when {
                 term.isNotEmpty() -> "search"
@@ -159,6 +169,15 @@ fun Bench.Models(group: Query = emptyMap()) {
                         }
                     }
             }
+        }
+    }
+}
+
+@Composable
+private fun Bench.ModelCollections() = Screen {
+    Feed("collections") { collection ->
+        LinkRow({ open(collection.name) { Models(mapOf("collectionId" to collection.id)) } }) {
+            Heading(collection.name)
         }
     }
 }

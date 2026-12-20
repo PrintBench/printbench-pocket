@@ -102,6 +102,11 @@ struct Models: View {
             } catch {}
           }
           .toolbar {
+            NavigationLink {
+              ModelCollections()
+            } label: {
+              Label("Collections", systemImage: "square.stack")
+            }
             Button {
               target = nil
               action = .importURL
@@ -169,6 +174,18 @@ struct Models: View {
         }
       }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
     }.id(term + "|" + String(liked))
+  }
+}
+
+private struct ModelCollections: View {
+  var body: some View {
+    Feed(path: "collections") { (collections: [NamedItem]) in
+      ForEach(collections) { collection in
+        NavigationLink(collection.name) {
+          Models(group: .collection(collection))
+        }
+      }
+    }.pocketTitle("Collections")
   }
 }
 
