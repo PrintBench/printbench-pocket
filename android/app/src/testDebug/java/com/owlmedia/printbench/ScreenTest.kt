@@ -130,4 +130,15 @@ class ScreenTest {
         tap("Delete")
         ui.onNodeWithText("Planetary gear").assertDoesNotExist()
     }
+
+    @Test
+    fun collectionsOpenFromModelsAndFilterTheGrid() {
+        tap("Collections")
+        tap("Weekend projects")
+        ui.onNodeWithText("Helix vase").assertIsDisplayed()
+        ui.onNodeWithText("Planetary gear").assertDoesNotExist()
+        back()
+        back()
+        ui.onNodeWithText("Planetary gear").assertIsDisplayed()
+    }
 }
