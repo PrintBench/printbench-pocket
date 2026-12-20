@@ -94,7 +94,9 @@ struct Models: View {
       if let group {
         grid.pocketTitle(group.title)
       } else {
-        grid.searchable(text: $query, prompt: "Search all models")
+        grid.searchable(
+          text: $query, placement: .navigationBarDrawer(displayMode: .always),
+          prompt: "Search all models")
           .task(id: query) {
             do {
               try await Task.sleep(for: .milliseconds(300))
@@ -102,6 +104,11 @@ struct Models: View {
             } catch {}
           }
           .toolbar {
+            NavigationLink {
+              ModelCollections()
+            } label: {
+              Label("Collections", systemImage: "square.stack")
+            }
             Button {
               target = nil
               action = .importURL
@@ -283,5 +290,17 @@ struct ModelEditor: View {
         dismiss()
       }.disabled(name.clean.isEmpty)
     }.pocketTitle("Edit model")
+  }
+}
+
+private struct ModelCollections: View {
+  var body: some View {
+    Feed(path: "collections") { (collections: [NamedItem]) in
+      ForEach(collections) { collection in
+        NavigationLink(collection.name) {
+          Models(group: .collection(collection))
+        }
+      }
+    }.pocketTitle("Collections")
   }
 }

@@ -2,6 +2,28 @@ import XCTest
 
 final class WorkshopTests: XCTestCase {
   @MainActor
+  func testBrowseModelsByCollection() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-PocketUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launch()
+
+    let collections = app.navigationBars["Models"].buttons["Collections"]
+    XCTAssertTrue(collections.waitForExistence(timeout: 8))
+    collections.tap()
+    let weekend = app.staticTexts["Weekend projects"]
+    XCTAssertTrue(weekend.waitForExistence(timeout: 8))
+    weekend.tap()
+
+    XCTAssertTrue(app.navigationBars["Weekend projects"].waitForExistence(timeout: 5))
+    let vase = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Helix vase"))
+      .firstMatch
+    XCTAssertTrue(vase.waitForExistence(timeout: 8))
+    XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Planetary gear"))
+      .firstMatch.exists)
+  }
+
+  @MainActor
   func testWorkshop() {
     continueAfterFailure = false
     let app = XCUIApplication()
@@ -41,6 +63,11 @@ final class WorkshopTests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Model"].waitForExistence(timeout: 5))
     capture("model-details")
     app.navigationBars.buttons.firstMatch.tap()
+
+    let searchField = app.searchFields["Search all models"]
+    XCTAssertTrue(searchField.waitForExistence(timeout: 5))
+    app.swipeUp()
+    XCTAssertTrue(searchField.isHittable, "Search should stay visible after scrolling")
 
     let tabs = [
       ("Queue", "Planetary gear"), ("Filaments", "Lagoon"),
