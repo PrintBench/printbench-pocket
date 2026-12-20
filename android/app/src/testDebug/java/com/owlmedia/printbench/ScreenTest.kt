@@ -149,6 +149,43 @@ class ScreenTest {
     }
 
     @Test
+    fun newQueueRequestKeepsItsSelectedModel() {
+        tap("Queue")
+        ui.onNodeWithContentDescription("New request").performClick()
+        ui.onNode(hasSetTextAction() and hasText("Title")).performTextInput("Trial request")
+        tap("Choose model")
+        tap("Helix vase")
+        ui.onNodeWithText("Helix vase").assertIsDisplayed()
+        ui.onNodeWithText("Add to queue").performScrollTo().performClick()
+        tap("Trial request")
+        ui.onNodeWithText("Helix vase").assertIsDisplayed()
+    }
+
+    @Test
+    fun replacingTheSelectedModelUpdatesTheSuggestedTitle() {
+        tap("Queue")
+        ui.onNodeWithContentDescription("New request").performClick()
+        val title = hasSetTextAction() and hasText("Title")
+        tap("Choose model")
+        tap("Helix vase")
+        ui.onNode(title).assertTextContains("Helix vase")
+
+        tap("Choose model")
+        val inPicker = hasAnyAncestor(isDialog())
+        ui.onNode(hasSetTextAction() and inPicker).performTextInput("Ribbed")
+        ui.waitUntil(timeoutMillis = 5_000) {
+            ui.onAllNodes(hasText("Ribbed planter") and inPicker).fetchSemanticsNodes().size == 1 &&
+                ui.onAllNodes(hasText("Helix vase") and inPicker).fetchSemanticsNodes().isEmpty()
+        }
+        tap("Ribbed planter")
+        ui.onNode(title).assertTextContains("Ribbed planter")
+
+        tap("Remove model link")
+        ui.onNodeWithText("Selected model").assertDoesNotExist()
+        ui.onNode(title).assertTextContains("Ribbed planter")
+    }
+
+    @Test
     fun swipeCanBeCancelledBeforeDeleting() {
         tap("Queue")
         ui.onNodeWithText("Planetary gear").performTouchInput { swipeLeft() }

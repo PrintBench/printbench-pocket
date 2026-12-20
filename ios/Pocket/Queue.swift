@@ -58,7 +58,8 @@ struct RequestEditor: View {
   @EnvironmentObject var bench: Bench
   @Environment(\.dismiss) var dismiss
   let item: RequestItem?
-  let model: Model?
+  @State private var selectedModel: ModelLink?
+  @State private var choosingModel = false
   @State private var pending: Removal?
   @State var title: String
   @State var priority: String
@@ -69,7 +70,7 @@ struct RequestEditor: View {
   @State var quantity: Int
   init(item: RequestItem? = nil, model: Model? = nil) {
     self.item = item
-    self.model = model
+    _selectedModel = State(initialValue: model.map { ModelLink(publicId: $0.id, name: $0.name) })
     _title = State(initialValue: item?.title ?? model?.name ?? "")
     _priority = State(initialValue: item?.priority ?? "normal")
     _status = State(initialValue: item?.status ?? "requested")
@@ -82,6 +83,18 @@ struct RequestEditor: View {
     Form {
       if let link = item?.model, bench.can("model:read") {
         NavigationLink(link.name) { ModelScreen(id: link.publicId) }
+      }
+      if item == nil && bench.can("queue:write") && bench.can("model:read") {
+        Section("Model") {
+          Button {
+            choosingModel = true
+          } label: {
+            LabeledContent("Choose model", value: selectedModel?.name ?? "Optional")
+          }.accessibilityIdentifier("queue-choose-model")
+          if selectedModel != nil {
+            Button("Remove model link") { selectedModel = nil }
+          }
+        }
       }
       Group {
         Section("Request") {
@@ -122,7 +135,7 @@ struct RequestEditor: View {
             if item.status != status { body["status"] = status }
             try await bench.write("queue/" + item.id, body, method: "PATCH")
           } else {
-            body["modelPublicId"] = model?.id
+            body["modelPublicId"] = selectedModel?.publicId
             try await bench.write("queue", body)
           }
           dismiss()
@@ -133,8 +146,55 @@ struct RequestEditor: View {
           }
         }
       }
+    }.sheet(isPresented: $choosingModel) {
+      QueueModelPicker { model in
+        if title.clean.isEmpty || title == selectedModel?.name { title = model.name }
+        selectedModel = ModelLink(publicId: model.id, name: model.name)
+      }
     }.confirmRemoval($pending) { dismiss() }.pocketTitle(
       item == nil ? "New request" : "Request"
     )
+  }
+}
+
+
+private struct QueueModelPicker: View {
+  @Environment(\.dismiss) private var dismiss
+  @State private var query = ""
+  @State private var term = ""
+  let select: (Model) -> Void
+
+  var body: some View {
+    NavigationStack {
+      VStack(spacing: 0) {
+        TextField("Search models", text: $query)
+          .textFieldStyle(.roundedBorder)
+          .padding(.horizontal)
+          .padding(.vertical, 8)
+        Feed(path: term.isEmpty ? "models" : "search", query: term.isEmpty ? [:] : ["q": term]) {
+          (models: [Model]) in
+          ForEach(models) { model in
+            Button {
+              select(model)
+              dismiss()
+            } label: {
+              VStack(alignment: .leading) {
+                Text(model.name)
+                Text(model.libraryName).font(.caption).foregroundStyle(.secondary)
+              }
+            }.accessibilityIdentifier("queue-model-result-" + model.id)
+          }
+        }.id(term)
+      }.pocketTitle("Choose model")
+        .task(id: query) {
+          do {
+            try await Task.sleep(for: .milliseconds(300))
+            term = query.clean
+          } catch {}
+        }
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+        }
+    }
   }
 }

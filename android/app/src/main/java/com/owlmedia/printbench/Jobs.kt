@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.FontWeight.Companion.Bold
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.text.DateFormat
 import java.util.Date
@@ -99,8 +100,31 @@ fun Bench.RequestEditor(q: Row? = null, model: Row? = null) = Screen {
     var notes by state(q.str("notes"))
     var status by state(q.str("status", "requested"))
     val linked = q?.optJSONObject("model")
+    var modelId by state(model?.id.orEmpty())
+    var modelName by state(model?.name.orEmpty())
+    var choosingModel by rememberSaveable { mutableStateOf(false) }
+    if (choosingModel) {
+        QueueModelPicker(cancel = { choosingModel = false }) { selected ->
+            if (title.isBlank() || title == modelName) title = selected.name
+            modelId = selected.id
+            modelName = selected.name
+            choosingModel = false
+        }
+    }
     Form {
         if (linked != null && can("model:read")) Action(linked.name) { model(linked.id) }
+        if (q == null && edit && can("model:read")) {
+            Section("Model") {
+                if (modelName.isNotEmpty()) Info("Selected model", modelName)
+                Action("Choose model") { choosingModel = true }
+                if (modelId.isNotEmpty()) {
+                    Action("Remove model link") {
+                        modelId = ""
+                        modelName = ""
+                    }
+                }
+            }
+        }
         Section("Request") {
             Field("Title", title, edit) { title = it }
             Field("Requested by", person, edit) { person = it }
@@ -147,12 +171,36 @@ fun Bench.RequestEditor(q: Row? = null, model: Row? = null) = Screen {
                 if (q != null) {
                     if (status != q.str("status")) data.put("status", status)
                     save("queue/${q.id}", data, "PATCH")
-                } else save("queue", data.put("modelPublicId", model?.id))
+                } else save("queue", data.put("modelPublicId", modelId.optional()))
             }
             if (q != null)
                 Action("Delete request", danger = true) {
                     remove("queue/${q.id}", q.str("title"), true)
                 }
+        }
+    }
+}
+
+@Composable
+private fun Bench.QueueModelPicker(cancel: () -> Unit, select: (Row) -> Unit) {
+    Dialog(onDismissRequest = cancel) {
+        Surface(Modifier.fillMaxWidth().fillMaxHeight(.8f), shape = rounded) {
+            Column {
+                var query by state()
+                val term = searchTerm(query, "Search models") { query = it }
+                TextButton(onClick = cancel, modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Text("Cancel")
+                }
+                Feed(
+                    if (term.isEmpty()) "models" else "search",
+                    if (term.isEmpty()) emptyMap() else mapOf("q" to term),
+                ) { model ->
+                    LinkRow({ select(model) }) {
+                        Heading(model.name)
+                        Caption(model.str("libraryName"))
+                    }
+                }
+            }
         }
     }
 }
