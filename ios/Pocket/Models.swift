@@ -89,6 +89,7 @@ struct Models: View {
   @State private var term = ""
   @State private var liked = false
   @State private var selection: String?
+  @State private var showingCollections = false
   var body: some View {
     Group {
       if let group {
@@ -105,6 +106,11 @@ struct Models: View {
           }
           .toolbar {
             Button {
+              showingCollections = true
+            } label: {
+              Label("Collections", systemImage: "square.stack")
+            }
+            Button {
               target = nil
               action = .importURL
             } label: {
@@ -119,6 +125,7 @@ struct Models: View {
       }
     }
     .navigationDestination(item: $selection) { ModelScreen(id: $0) }
+    .navigationDestination(isPresented: $showingCollections) { ModelCollections() }
     .sheet(item: $action) { item in OperationSheet(operation: item, model: target) }
   }
 
@@ -285,5 +292,17 @@ struct ModelEditor: View {
         dismiss()
       }.disabled(name.clean.isEmpty)
     }.pocketTitle("Edit model")
+  }
+}
+
+private struct ModelCollections: View {
+  var body: some View {
+    Feed(path: "collections") { (collections: [NamedItem]) in
+      ForEach(collections) { collection in
+        NavigationLink(collection.name) {
+          Models(group: .collection(collection))
+        }
+      }
+    }.pocketTitle("Collections")
   }
 }
