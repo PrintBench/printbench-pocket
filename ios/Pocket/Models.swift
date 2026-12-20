@@ -89,6 +89,7 @@ struct Models: View {
   @State private var term = ""
   @State private var liked = false
   @State private var selection: String?
+  @State private var showingCollections = false
   var body: some View {
     Group {
       if let group {
@@ -104,8 +105,8 @@ struct Models: View {
             } catch {}
           }
           .toolbar {
-            NavigationLink {
-              ModelCollections()
+            Button {
+              showingCollections = true
             } label: {
               Label("Collections", systemImage: "square.stack")
             }
@@ -124,6 +125,7 @@ struct Models: View {
       }
     }
     .navigationDestination(item: $selection) { ModelScreen(id: $0) }
+    .navigationDestination(isPresented: $showingCollections) { ModelCollections() }
     .sheet(item: $action) { item in OperationSheet(operation: item, model: target) }
   }
 
