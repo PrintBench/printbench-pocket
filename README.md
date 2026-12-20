@@ -1,61 +1,59 @@
-# PrintBench Pocket
+<p align="center">
+  <img src="ios/Pocket/Assets.xcassets/Mark.imageset/Mark.svg" width="112" alt="PrintBench Pocket logo">
+</p>
 
-[![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE)
+<h1 align="center">PrintBench Pocket</h1>
 
-Native clients for PrintBench’s v1 API. The iPhone app uses SwiftUI, ActivityKit and WidgetKit on iOS 17 or later. The [Android app](android/) uses Kotlin and Jetpack Compose on Android 8.0 or later.
+<p align="center">
+  Your PrintBench workshop on your phone.<br>
+  Native iPhone and Android apps for your self-hosted 3D printing workspace.
+</p>
 
-## Repository layout
+<p align="center">
+  <a href="https://github.com/PrintBench/printbench-pocket/releases"><img src="https://img.shields.io/github/v/release/PrintBench/printbench-pocket?label=version&amp;style=flat-square" alt="Latest Pocket release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-blue?style=flat-square" alt="AGPL-3.0-only licence"></a>
+  <img src="https://img.shields.io/badge/iOS-17%2B-111111?style=flat-square&amp;logo=apple&amp;logoColor=white" alt="iOS 17 or later">
+  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&amp;logo=android&amp;logoColor=white" alt="Android 8.0 or later">
+</p>
 
-- [ios/](ios/) contains the iPhone app, Live Activity extension, Xcode project, demo artwork and build scripts.
-- [android/](android/) contains the Kotlin and Jetpack Compose app, Gradle wrapper, Robolectric tests and APK verification script.
-- `docs/` and `.github/` hold project documentation and repository automation.
+<p align="center">
+  <a href="https://discord.gg/6xwqYj4Rh"><img src="https://img.shields.io/badge/Join_the_PrintBench_Discord-5865F2?style=flat-square&amp;logo=discord&amp;logoColor=white" alt="Join the PrintBench Discord"></a>
+</p>
 
-Run the commands below from the repository root.
+<p align="center">
+  <img src="docs/android/models.png" alt="The Pocket model library in the Android demo workshop" width="280">
+</p>
 
-## Development automation
+Pocket connects to your self-hosted [PrintBench](https://github.com/PrintBench/printbench) instance through its v1 API. Browse the models you already have, manage print requests, check filament stock and follow prints from your phone. Debug builds include an offline demo workshop.
 
-With Ruby 3.3+ and Bundler 4, run `bundle install` and `bundle exec fastlane lanes`.
-Use `bundle exec fastlane verify` for both builds or `bundle exec fastlane smoke`
-for offline UI checks and screenshots. See the [fastlane guide](docs/fastlane.md)
-for individual platforms, visual comparisons and local release preparation.
-The existing platform scripts still work without Ruby.
-[**Pocket UI**](docs/fastlane.md#github-actions) checks PRs for visual changes.
-Run it manually in GitHub Actions to download all 14 screenshots.
+## Features
 
-## Release independence
+- **Browse your model library.** Search by name, browse creators and collections, look through model files and save favourites.
+- **Organise and import models.** Update names and notes, add models to collections or import links from Printables, MakerWorld and Thingiverse into a writable library.
+- **Manage the print queue.** Create and update requests, link them to models and review open or closed work.
+- **Keep track of filament.** Add filaments manually or from the catalogue, record spool measurements and inspect stock changes.
+- **Log your prints.** Record results and notes, review print history and deduct material from a selected spool.
+- **Check printers and send files.** View the available printer status and send compatible files with the required permissions.
+- **Follow work from your Lock Screen.** Track a queue request, print or printer with an iPhone Live Activity or an Android notification.
 
-Pocket builds from this repository alone. Its version, build number and release tags are independent of the PrintBench server. Keep the Pocket and PocketLive targets on the same app version and build number. Server compatibility depends on the v1 API and the token permissions listed below.
+<p align="center">
+  <img src="docs/android/welcome.png" alt="The Android connection welcome screen" width="225">
+  <img src="docs/android/queue.png" alt="The Pocket print queue in the Android demo workshop" width="225">
+</p>
 
-## Run on Android
+## Quick start
 
-Open `android/` in Android Studio or use JDK 17, Android SDK platform 36 and Build Tools 35.0.0. Set `ANDROID_HOME` to your SDK directory. From the repository root run the following commands.
+- **Android 8.0 or later.** Download `PrintBench-Pocket.apk` from the latest Android entry in [GitHub Releases](https://github.com/PrintBench/printbench-pocket/releases) and install it.
+- **iOS 17 or later.** Open `ios/PrintBench Pocket.xcodeproj` in Xcode, select the **Pocket** scheme and run on an iPhone simulator. For a physical iPhone, set the signing team for both targets. If you change the app bundle ID, keep the extension ID under it with the `.live` suffix.
 
-```sh
-cd android
-./gradlew assembleDebug
-```
+### Connect to PrintBench
 
-Install `app/build/outputs/apk/debug/app-debug.apk` to explore the offline demo. It uses a separate application ID so it can coexist with Release. Tap **Demo → Set up my server** for real setup. Follow steps 2–5 below with the same server and permissions. Android encrypts the connection with an Android Keystore key. Use the PrintBench mark to disconnect.
+If you are in the Debug workshop, choose **Demo → Set up my server** first.
 
-Choose **Start tracking** on an open request, active print or printer and grant notification permission. Pocket refreshes the notification every 20 seconds while open. Use **Refresh** on the notification for a background reading. Lock-screen visibility follows Android settings. Only the recorded status or printer state is shown.
-
-Run [Android checks](docs/testing.md#android) without an emulator. GitHub Actions provides the debug APK and screen captures. The [Android release process](docs/releasing.md#android-apk) signs the production APK and creates a draft on GitHub.
-
-## Run the demo in Xcode
-
-Run the **Pocket** scheme with the Debug configuration. Pocket opens a local demo workshop, even when a real connection is saved. The **Demo** badge identifies this session. Search and like models, change the queue, measure spools, log prints and try Live Activities. Sending a file only changes simulated printer state. Demo changes last until the app process exits.
-
-Tap **Demo → Set up my server** to leave the workshop. To bypass the demo on launch, add `-PocketSetup` under **Edit Scheme → Run → Arguments Passed On Launch**. Both paths restore a saved connection if one exists. To see first-run setup again, disconnect from the real server in the connection sheet first. Disconnecting clears the local token.
-
-Release builds exclude the simulator data and sample gallery. They always use the connection flow below.
-
-## Connect to PrintBench
-
-1. Open `ios/PrintBench Pocket.xcodeproj` in Xcode, select the **Pocket** scheme and pick an iPhone simulator. For a physical iPhone, set the signing team for both targets. If you change the app bundle ID, keep the extension ID under it with the `.live` suffix.
-2. In PrintBench on desktop, create a personal API token in Account settings. Choose the access needed below. Your account role still applies.
-3. Choose **Get started** and enter the HTTPS URL of your instance. Include any reverse proxy path. Pocket also accepts an address ending in `/api/v1`. Use a direct address with a trusted certificate. Redirects are refused. For local simulator development, HTTP works on loopback, for example `http://127.0.0.1:3000`.
-4. Choose **Continue**, paste the token and select **Verify connection**. The token guide links to your server’s Account settings. Review the account name and access for each tab before choosing **Open PrintBench** to save the connection.
-5. Tap the PrintBench mark to check the connection, see scopes, stop tracking or disconnect. Pocket saves one connection using the device-only Keychain on iOS or encryption with an Android Keystore key on Android. Disconnect removes it from the phone. Revoke the token on desktop if needed.
+1. In PrintBench on desktop, create a personal API token in Account settings. Choose the access needed below. Your account role still applies.
+2. Choose **Get started** and enter the HTTPS URL of your instance. Include any reverse proxy path. Pocket also accepts an address ending in `/api/v1`. Use a direct address with a trusted certificate. Redirects are refused. For local simulator development, HTTP works on loopback, for example `http://127.0.0.1:3000`.
+3. Choose **Continue**, paste the token and select **Verify connection**. The token guide links to your server’s Account settings. Review the account name and access for each tab before choosing **Open PrintBench** to save the connection.
+4. Tap the PrintBench mark to check the connection, see scopes, stop tracking or disconnect. Pocket saves one connection using the device-only Keychain on iOS or encryption with an Android Keystore key on Android. Disconnect removes it from the phone. Revoke the token on desktop if needed.
 
 | Area          | Access                            | Available actions                                                                                                     |
 | ------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -73,7 +71,20 @@ Read scopes alone enable browsing. The printer status endpoint also requires `pr
 
 Instance administration, printer setup, user management, logs and diagnostics remain on desktop.
 
-## Models, queue and filament
+## Documentation
+
+| Guide | What it covers |
+| --- | --- |
+| [Connect to PrintBench](#connect-to-printbench) | Server address, personal API tokens and permission scopes |
+| [Models, queue and filament](#models-queue-and-filament) | Working with libraries, requests and spools |
+| [Live Activities](#live-activities) | iPhone Live Activities, Android tracking notifications and refresh behaviour |
+| [Project guide](CLAUDE.md) | iOS and Android source layout and development conventions |
+| [Testing](docs/testing.md) | Build, UI and manual device checks |
+| [Fastlane](docs/fastlane.md) | Offline smoke checks, screenshots and release automation |
+| [Releasing](docs/releasing.md) | Versioning, Android APKs and iOS simulator archives |
+| [PrintBench documentation](https://docs.printbench.app) | Server deployment, administration and REST API |
+
+### Models, queue and filament
 
 - Open **Collections** from Models to browse the collections you can access. You can also open a model and tap a creator or collection in Details. Use Back to return to your previous results.
 - In Queue, choose Open or Closed and swipe left on a request, or open it and choose **Delete request**. Confirm to remove it permanently. Change its status to Cancelled instead to keep a record.
@@ -84,30 +95,67 @@ Instance administration, printer setup, user management, logs and diagnostics re
 - Moving requires a server that supports `POST /api/v1/models/{publicId}/move` and a running worker. Both libraries must be writable. Leave the path blank to preserve the existing folder. Older servers also omit creator and collection names from list responses. Open the model for full details.
 - Tap **Add filament** in Filaments and choose **Enter manually** or **From catalogue**. Search the bundled data on your server by brand, product, material or colour. Select a colour and review the suggested fields before saving. Add a spool from the saved filament to track stock. Open the saved filament’s **…** menu to edit its details.
 
-## Live Activities
+### Live Activities
 
-Open an active queue request, an in-progress print or a printer and select **Start Live Activity**. One item can be pinned at a time. Its name and status appear on the Lock Screen and on supported iPhones in the Dynamic Island. Choose a name suitable for display on a locked phone.
+On iPhone, open an active queue request, an in-progress print or a printer and select **Start Live Activity**. One item can be pinned at a time. Its name and status appear on the Lock Screen and on supported iPhones in the Dynamic Island. Choose a name suitable for display on a locked phone.
 
 Pocket checks every 20 seconds while active. Tap the refresh arrow on the Lock Screen or expanded island to request a reading when Pocket is in the background. This requires authentication and a reachable server. Readings become stale after 75 seconds. A completed request or print ends tracking on the next successful check. Printer tracking continues until stopped or ended by iOS.
 
 Queue and print statuses reflect PrintBench records. Printer probes report reachability and optionally a host state. Some printers only report connectivity. The current API provides no job percentage or ETA. Automatic updates during suspension would require a Live Activity push service and APNs credentials.
 
-## Verification
+On Android, choose **Start tracking** on an open request, active print or printer and grant notification permission. Pocket refreshes the notification every 20 seconds while open. Use **Refresh** on the notification for a background reading. Lock-screen visibility follows Android settings. Only the recorded status or printer state is shown.
 
-Build both iOS targets from the repository root with a simulator installed.
+## Getting help
+
+See [SUPPORT.md](SUPPORT.md) for connection troubleshooting and what to include when reporting a bug. Report vulnerabilities privately through [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup and the repository workflow.
+
+Pocket builds independently of the PrintBench server. The [iOS app](ios/) uses SwiftUI, ActivityKit and WidgetKit. The [Android app](android/) uses Kotlin and Jetpack Compose. Pocket has its own versions, build numbers and release tags. Keep the Pocket and PocketLive targets on the same version and build number.
+
+### Run the demo in Xcode
+
+Run the **Pocket** scheme with the Debug configuration. Pocket opens a local demo workshop, even when a real connection is saved. The **Demo** badge identifies this session. Search and like models, change the queue, measure spools, log prints and try Live Activities. Sending a file only changes simulated printer state. Demo changes last until the app process exits.
+
+Tap **Demo → Set up my server** to leave the workshop. To bypass the demo on launch, add `-PocketSetup` under **Edit Scheme → Run → Arguments Passed On Launch**. Both paths restore a saved connection if one exists. To see first-run setup again, disconnect from the real server in the connection sheet first. Disconnecting clears the local token.
+
+Release builds exclude the simulator data and sample gallery. They always use the [connection flow](#connect-to-printbench).
+
+### Run on Android
+
+Open `android/` in Android Studio or use JDK 17, Android SDK platform 36 and Build Tools 35.0.0. Set `ANDROID_HOME` to your SDK directory. From the repository root run the following commands.
 
 ```sh
-xcodebuild -project 'ios/PrintBench Pocket.xcodeproj' -scheme Pocket \
-  -destination 'generic/platform=iOS Simulator' build
+cd android
+./gradlew assembleDebug
 ```
 
-For a grouped smoke check against disposable data, connect and reopen Pocket, open a model, add it to the queue and check the linked request. Pin it, go Home, expand the island, refresh and stop tracking. Check a spool measurement against its history. Log a print with grams against a spool and verify the resulting balance. Check a printer's reported state. Disconnect and verify Pocket returns to the connection form. No physical job is needed for these checks.
+Install `app/build/outputs/apk/debug/app-debug.apk` to explore the offline demo. It uses a separate application ID so it can coexist with Release. Tap **Demo → Set up my server** for real setup. Follow the [connection guide](#connect-to-printbench) to use your own workshop. Android encrypts the connection with an Android Keystore key. Use the PrintBench mark to disconnect.
 
-## Project resources
+Run [Android checks](docs/testing.md#android) without an emulator. GitHub Actions provides the debug APK and screen captures. The [Android release process](docs/releasing.md#android-apk) signs the production APK and creates a draft on GitHub.
 
-See [Contributing](CONTRIBUTING.md), [Testing](docs/testing.md) and
-[Releasing](docs/releasing.md) for development and CI. For help, see
-[Support](SUPPORT.md). Report vulnerabilities privately through [Security](SECURITY.md).
+### Development automation
+
+With Ruby 3.3+ and Bundler 4, run `bundle install` and `bundle exec fastlane lanes`.
+Use `bundle exec fastlane verify` for both builds or `bundle exec fastlane smoke`
+for offline UI checks and screenshots. See the [fastlane guide](docs/fastlane.md)
+for individual platforms, visual comparisons and local release preparation.
+The existing platform scripts still work without Ruby.
+[**Pocket UI**](docs/fastlane.md#github-actions) checks PRs for visual changes.
+Run it manually in GitHub Actions to download all 14 screenshots.
+
+### Verification
+
+Run the platform verification scripts from the repository root.
+
+```sh
+./ios/scripts/verify.sh
+./android/verify.sh
+```
+
+The iOS script builds Debug and Release for the simulator and checks the embedded extension. The Android script checks both APK variants, runs Robolectric tests and runs lint. See the [testing guide](docs/testing.md) for requirements and manual device scenarios.
 
 ## License
 
