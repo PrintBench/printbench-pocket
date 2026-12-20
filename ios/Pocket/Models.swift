@@ -177,18 +177,6 @@ struct Models: View {
   }
 }
 
-private struct ModelCollections: View {
-  var body: some View {
-    Feed(path: "collections") { (collections: [NamedItem]) in
-      ForEach(collections) { collection in
-        NavigationLink(collection.name) {
-          Models(group: .collection(collection))
-        }
-      }
-    }.pocketTitle("Collections")
-  }
-}
-
 struct ModelScreen: View {
   @Environment(\.dismiss) private var dismiss
   @State private var action: ModelOperation?
@@ -300,5 +288,17 @@ struct ModelEditor: View {
         dismiss()
       }.disabled(name.clean.isEmpty)
     }.pocketTitle("Edit model")
+  }
+}
+
+private struct ModelCollections: View {
+  var body: some View {
+    Feed(path: "collections") { (collections: [NamedItem]) in
+      ForEach(collections) { collection in
+        NavigationLink(collection.name) {
+          Models(group: .collection(collection))
+        }
+      }
+    }.pocketTitle("Collections")
   }
 }
