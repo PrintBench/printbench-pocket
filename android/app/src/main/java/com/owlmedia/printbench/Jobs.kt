@@ -105,9 +105,9 @@ fun Bench.RequestEditor(q: Row? = null, model: Row? = null) = Screen {
     var choosingModel by rememberSaveable { mutableStateOf(false) }
     if (choosingModel) {
         QueueModelPicker(cancel = { choosingModel = false }) { selected ->
+            if (title.isBlank() || title == modelName) title = selected.name
             modelId = selected.id
             modelName = selected.name
-            if (title.isBlank()) title = selected.name
             choosingModel = false
         }
     }

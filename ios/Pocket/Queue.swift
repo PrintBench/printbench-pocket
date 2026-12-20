@@ -148,8 +148,8 @@ struct RequestEditor: View {
       }
     }.sheet(isPresented: $choosingModel) {
       QueueModelPicker { model in
+        if title.clean.isEmpty || title == selectedModel?.name { title = model.name }
         selectedModel = ModelLink(publicId: model.id, name: model.name)
-        if title.clean.isEmpty { title = model.name }
       }
     }.confirmRemoval($pending) { dismiss() }.pocketTitle(
       item == nil ? "New request" : "Request"
