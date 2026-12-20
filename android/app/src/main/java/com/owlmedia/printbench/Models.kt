@@ -213,6 +213,7 @@ private fun Bench.modelActions(m: Row, detail: Boolean) =
         if (can("model:delete")) put("Delete model") { remove("models/${m.id}", m.name, detail) }
     }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Bench.ModelDetail(id: String) = Screen {
     val path = "models/$id"
@@ -221,8 +222,23 @@ private fun Bench.ModelDetail(id: String) = Screen {
             Thumbnail(m)
             Text(m.name, fontSize = 22.sp, fontWeight = Bold)
             Caption("${m.files} · ${m.optInt("printCount")} prints")
-            if (m.words("tags").isNotEmpty())
-                Text(m.words("tags").joinToString("  ·  "), color = bench)
+            val tags = m.words("tags")
+            if (tags.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    tags.forEach { tag ->
+                        Text(
+                            tag,
+                            Modifier.background(bench.copy(alpha = .12f), CircleShape)
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                            color = bench,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
+            }
             if (m.str("notes").isNotEmpty()) Text(m.str("notes"))
         }
         if (can("like:write")) {

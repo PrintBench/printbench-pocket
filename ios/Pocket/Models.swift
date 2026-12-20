@@ -181,6 +181,41 @@ struct Models: View {
   }
 }
 
+private struct TagLayout: Layout {
+  private let spacing: CGFloat = 6
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let frames = frames(for: subviews, width: proposal.width ?? .infinity)
+    return CGSize(width: frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    for (view, frame) in zip(subviews, frames(for: subviews, width: bounds.width)) {
+      view.place(
+        at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+        anchor: .topLeading, proposal: ProposedViewSize(frame.size))
+    }
+  }
+
+  private func frames(for subviews: Subviews, width: CGFloat) -> [CGRect] {
+    var x: CGFloat = 0
+    var y: CGFloat = 0
+    var rowHeight: CGFloat = 0
+    return subviews.map { view in
+      let size = view.sizeThatFits(ProposedViewSize(width: width.isFinite ? width : nil, height: nil))
+      if x > 0 && x + size.width > width {
+        x = 0
+        y += rowHeight + spacing
+        rowHeight = 0
+      }
+      let frame = CGRect(origin: CGPoint(x: x, y: y), size: size)
+      x += size.width + spacing
+      rowHeight = max(rowHeight, size.height)
+      return frame
+    }
+  }
+}
+
 struct ModelScreen: View {
   @Environment(\.dismiss) private var dismiss
   @State private var action: ModelOperation?
@@ -197,7 +232,14 @@ struct ModelScreen: View {
         ).foregroundStyle(
           .secondary)
         if let tags = model.tags, !tags.isEmpty {
-          Text(tags.joined(separator: "  ·  ")).foregroundStyle(Color.bench)
+          TagLayout {
+            ForEach(tags.indices, id: \.self) { index in
+              Text(tags[index]).font(.caption.bold()).foregroundStyle(Color.bench)
+                .padding(.horizontal, 9).padding(.vertical, 4)
+                .background(Color.bench.opacity(0.12), in: Capsule())
+                .fixedSize(horizontal: false, vertical: true)
+            }
+          }
         }
         if let notes = model.notes, !notes.isEmpty { Text(notes) }
       }
