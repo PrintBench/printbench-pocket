@@ -83,6 +83,32 @@ class ScreenTest {
     }
 
     @Test
+    fun filamentCanBeAddedEditedAndArchived() {
+        val name = hasSetTextAction() and hasText("Name")
+        val material = hasSetTextAction() and hasText("Material (PLA, PETG…)")
+        tap("Filaments")
+        tap("Add filament")
+        tap("Enter manually")
+        ui.onNode(name).performTextInput("Test filament")
+        ui.onNode(material).performTextInput("PLA")
+        ui.onNodeWithText("Save filament").performScrollTo().performClick()
+        tap("Test filament")
+        ui.onNodeWithContentDescription("Filament actions").performClick()
+        tap("Edit filament")
+        ui.onNode(name).performTextReplacement("Renamed filament")
+        ui.onNodeWithText("Save filament").performScrollTo().performClick()
+        tap("Renamed filament")
+        ui.onNodeWithContentDescription("Filament actions").performClick()
+        tap("Delete filament")
+        tap("Cancel")
+        ui.onNodeWithText("Renamed filament").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Filament actions").performClick()
+        tap("Delete filament")
+        tap("Delete")
+        ui.onNodeWithText("Renamed filament").assertDoesNotExist()
+    }
+
+    @Test
     fun setupRejectsInsecureServerBeforeTokenEntry() {
         tap("Demo")
         tap("Set up my server")
