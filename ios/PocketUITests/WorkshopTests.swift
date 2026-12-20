@@ -11,6 +11,7 @@ final class WorkshopTests: XCTestCase {
     let collections = app.navigationBars["Models"].buttons["Collections"]
     XCTAssertTrue(collections.waitForExistence(timeout: 8))
     collections.tap()
+    XCTAssertTrue(app.navigationBars["Collections"].waitForExistence(timeout: 5))
     let weekend = app.staticTexts["Weekend projects"]
     XCTAssertTrue(weekend.waitForExistence(timeout: 8))
     weekend.tap()
