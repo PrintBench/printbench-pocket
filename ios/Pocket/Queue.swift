@@ -182,7 +182,7 @@ private struct QueueModelPicker: View {
                 Text(model.name)
                 Text(model.libraryName).font(.caption).foregroundStyle(.secondary)
               }
-            }
+            }.accessibilityIdentifier("queue-model-result-" + model.id)
           }
         }.id(term)
       }.pocketTitle("Choose model")
