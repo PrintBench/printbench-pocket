@@ -52,4 +52,29 @@ class AccessTest {
         ui.onNodeWithText("Printer status requires printer:send access.").assertExists()
         ui.onNodeWithText("Refresh").assertDoesNotExist()
     }
+
+    @Test
+    fun queueWriterWithoutModelReadCanCreateOnlyAnUnlinkedRequest() {
+        ui.setContent {
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            val session = remember {
+                val api = Workshop(context)
+                val me = row(
+                    "user" to row("name" to "Sample"),
+                    "token" to row("scopes" to JSONArray(listOf("queue:read", "queue:write"))),
+                )
+                Bench(api, me, scope, Tracker(context, api)) {}
+            }
+            MaterialTheme { session.Dashboard() }
+        }
+        ui.onNodeWithText("Queue").performClick()
+        ui.onNodeWithContentDescription("New request").performClick()
+        ui.onNodeWithText("Choose model").assertDoesNotExist()
+        ui.onNode(hasSetTextAction() and hasText("Title")).performTextInput("Standalone request")
+        ui.onNodeWithText("Add to queue").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("New request").assertExists()
+        ui.onNodeWithText("Standalone request").assertIsDisplayed()
+    }
+
 }

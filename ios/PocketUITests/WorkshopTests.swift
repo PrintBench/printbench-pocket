@@ -72,4 +72,46 @@ final class WorkshopTests: XCTestCase {
     _ = find("Get started")
     capture("welcome")
   }
+
+  @MainActor
+  func testQueueModelSearchAndReplacement() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-PocketUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launchEnvironment["POCKET_INITIAL_TAB"] = "1"
+    app.launch()
+
+    let newRequest = app.navigationBars["Queue"].buttons["New request"]
+    XCTAssertTrue(newRequest.waitForExistence(timeout: 8))
+    newRequest.tap()
+    let chooseModel = app.buttons["queue-choose-model"]
+    XCTAssertTrue(chooseModel.waitForExistence(timeout: 5))
+    chooseModel.tap()
+
+    let vase = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Helix vase"))
+      .firstMatch
+    XCTAssertTrue(vase.waitForExistence(timeout: 8))
+    vase.tap()
+    let title = app.textFields["Title"]
+    XCTAssertTrue(title.waitForExistence(timeout: 5))
+    XCTAssertEqual(title.value as? String, "Helix vase")
+    chooseModel.tap()
+
+    let searchField = app.searchFields["Search models"]
+    XCTAssertTrue(searchField.waitForExistence(timeout: 5))
+    searchField.tap()
+    searchField.typeText("Ribbed")
+    let planter = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Ribbed planter"))
+      .firstMatch
+    let otherResults = NSPredicate(format: "exists == false")
+    expectation(for: otherResults, evaluatedWith: vase)
+    waitForExpectations(timeout: 8)
+    XCTAssertTrue(planter.waitForExistence(timeout: 8))
+    planter.tap()
+    XCTAssertEqual(title.value as? String, "Ribbed planter")
+    app.buttons["Remove model link"].tap()
+    XCTAssertFalse(app.buttons["Remove model link"].exists)
+    XCTAssertEqual(title.value as? String, "Ribbed planter")
+  }
+
 }

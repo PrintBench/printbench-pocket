@@ -90,7 +90,7 @@ struct RequestEditor: View {
             choosingModel = true
           } label: {
             LabeledContent("Choose model", value: selectedModel?.name ?? "Optional")
-          }
+          }.accessibilityIdentifier("queue-choose-model")
           if selectedModel != nil {
             Button("Remove model link") { selectedModel = nil }
           }
