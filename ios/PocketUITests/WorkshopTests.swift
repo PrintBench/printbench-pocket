@@ -56,6 +56,9 @@ final class WorkshopTests: XCTestCase {
     }
 
     let vase = find("Helix vase")
+    let pencilCup = find("Hex pencil cup")
+    let gear = find("Planetary gear")
+    XCTAssertLessThan(pencilCup.frame.minY, gear.frame.minY)
     capture("models")
     vase.tap()
     XCTAssertTrue(app.navigationBars["Model"].waitForExistence(timeout: 5))
