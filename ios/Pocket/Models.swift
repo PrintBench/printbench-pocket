@@ -94,7 +94,9 @@ struct Models: View {
       if let group {
         grid.pocketTitle(group.title)
       } else {
-        grid.searchable(text: $query, prompt: "Search all models")
+        grid.searchable(
+          text: $query, placement: .navigationBarDrawer(displayMode: .always),
+          prompt: "Search all models")
           .task(id: query) {
             do {
               try await Task.sleep(for: .milliseconds(300))
