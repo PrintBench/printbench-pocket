@@ -39,6 +39,11 @@ final class WorkshopTests: XCTestCase {
     capture("model-details")
     app.navigationBars.buttons.firstMatch.tap()
 
+    let searchField = app.searchFields["Search all models"]
+    XCTAssertTrue(searchField.waitForExistence(timeout: 5))
+    app.swipeUp()
+    XCTAssertTrue(searchField.isHittable, "Search should stay visible after scrolling")
+
     let tabs = [
       ("Queue", "Planetary gear"), ("Filaments", "Lagoon"),
       ("Prints", "Studio MK4S"), ("Printers", "Voron 2.4")
