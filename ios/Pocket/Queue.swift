@@ -166,24 +166,26 @@ private struct QueueModelPicker: View {
 
   var body: some View {
     NavigationStack {
-      Feed(path: term.isEmpty ? "models" : "search", query: term.isEmpty ? [:] : ["q": term]) {
-        (models: [Model]) in
-        ForEach(models) { model in
-          Button {
-            select(model)
-            dismiss()
-          } label: {
-            VStack(alignment: .leading) {
-              Text(model.name)
-              Text(model.libraryName).font(.caption).foregroundStyle(.secondary)
+      VStack(spacing: 0) {
+        TextField("Search models", text: $query)
+          .textFieldStyle(.roundedBorder)
+          .padding(.horizontal)
+          .padding(.vertical, 8)
+        Feed(path: term.isEmpty ? "models" : "search", query: term.isEmpty ? [:] : ["q": term]) {
+          (models: [Model]) in
+          ForEach(models) { model in
+            Button {
+              select(model)
+              dismiss()
+            } label: {
+              VStack(alignment: .leading) {
+                Text(model.name)
+                Text(model.libraryName).font(.caption).foregroundStyle(.secondary)
+              }
             }
           }
-        }
-      }.id(term)
-        .pocketTitle("Choose model")
-        .searchable(
-          text: $query, placement: .navigationBarDrawer(displayMode: .always),
-          prompt: "Search models")
+        }.id(term)
+      }.pocketTitle("Choose model")
         .task(id: query) {
           do {
             try await Task.sleep(for: .milliseconds(300))

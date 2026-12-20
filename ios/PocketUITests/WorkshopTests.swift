@@ -97,7 +97,7 @@ final class WorkshopTests: XCTestCase {
     XCTAssertEqual(title.value as? String, "Helix vase")
     chooseModel.tap()
 
-    let searchField = app.searchFields["Search models"]
+    let searchField = app.textFields["Search models"]
     XCTAssertTrue(searchField.waitForExistence(timeout: 5))
     searchField.tap()
     searchField.typeText("Ribbed")
