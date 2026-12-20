@@ -322,6 +322,22 @@ class Bench(
 }
 
 @Composable
+fun Bench.ConnectionButton(modifier: Modifier = Modifier, compact: Boolean = false) {
+    Row(
+        modifier
+            .heightIn(min = 48.dp)
+            .semantics { contentDescription = "Connection" }
+            .clickable(onClickLabel = "Connection") { open("Connection") { Account() } }
+            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        if (!compact || !api.demo) Mark()
+        if (api.demo) Badge("Demo")
+    }
+}
+
+@Composable
 fun Bench.Screen(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
@@ -329,17 +345,7 @@ fun Bench.Screen(
     Column(Modifier.fillMaxSize()) {
         Box(wide.heightIn(min = 52.dp), contentAlignment = Alignment.Center) {
             if (stack.isEmpty()) {
-                Row(
-                    Modifier.align(Alignment.CenterStart)
-                        .semantics { contentDescription = "Connection" }
-                        .clickable(onClickLabel = "Connection") { open("Connection") { Account() } }
-                        .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Mark()
-                    if (api.demo) Badge("Demo")
-                }
+                ConnectionButton(Modifier.align(Alignment.CenterStart))
             } else
                 Box(Modifier.align(Alignment.CenterStart)) {
                     Glyph(Icons.Outlined.ChevronLeft, "Back") { back() }
