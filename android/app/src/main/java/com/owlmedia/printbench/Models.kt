@@ -17,6 +17,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight.Companion.Bold
@@ -81,38 +83,14 @@ private fun Meta(icon: ImageVector?, value: String) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Bench.Models(group: Query = emptyMap()) {
     var query by state()
     var liked by rememberSaveable { mutableStateOf(false) }
-    Screen(
-        actions = {
-            if (group.isEmpty()) {
-                Glyph(Icons.Outlined.Add, "Import from URL") {
-                    open("Import from URL") { Transfer(null) }
-                }
-                IconButton({ liked = !liked }, enabled = query.isEmpty()) {
-                    Icon(
-                        if (liked) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
-                        if (liked) "Show all" else "Show liked",
-                        tint = if (query.isEmpty()) bench else muted,
-                    )
-                }
-            }
-        }
-    ) {
+    val grid: @Composable ColumnScope.() -> Unit = {
         val term =
             if (group.isEmpty()) searchTerm(query, "Search all models") { query = it } else ""
-        if (group.isEmpty()) {
-            TextButton(
-                onClick = { open("Collections") { ModelCollections() } },
-                modifier = Modifier.padding(horizontal = 16.dp),
-            ) {
-                Icon(Icons.Outlined.Layers, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Collections")
-            }
-        }
         val path =
             when {
                 term.isNotEmpty() -> "search"
@@ -170,6 +148,46 @@ fun Bench.Models(group: Query = emptyMap()) {
                     }
             }
         }
+    }
+    if (group.isNotEmpty()) {
+        Screen(content = grid)
+        return
+    }
+    Column(Modifier.fillMaxSize()) {
+        val compact = with(LocalDensity.current) {
+            LocalWindowInfo.current.containerSize.width.toDp() < 360.dp || fontScale > 1.3f
+        }
+        CenterAlignedTopAppBar(
+            title = {
+                Text(
+                    tabs[tab],
+                    fontWeight = Bold,
+                    fontSize = 17.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            navigationIcon = { ConnectionButton(compact = compact) },
+            actions = {
+                Glyph(Icons.Outlined.Layers, "Collections") {
+                    open("Collections") { ModelCollections() }
+                }
+                Glyph(Icons.Outlined.Add, "Import from URL") {
+                    open("Import from URL") { Transfer(null) }
+                }
+                IconButton({ liked = !liked }, enabled = query.isEmpty()) {
+                    Icon(
+                        if (liked) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
+                        if (liked) "Show all" else "Show liked",
+                        tint = if (query.isEmpty()) bench else muted,
+                    )
+                }
+            },
+            expandedHeight = 52.dp,
+            windowInsets = WindowInsets(0),
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+        )
+        grid()
     }
 }
 

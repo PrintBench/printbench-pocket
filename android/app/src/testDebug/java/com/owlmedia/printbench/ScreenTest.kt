@@ -2,8 +2,10 @@ package com.owlmedia.printbench
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import java.io.File
 import org.junit.Rule
 import org.junit.Test
@@ -132,8 +134,22 @@ class ScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun narrowModelsToolbarKeepsTitleAndCollectionsVisible() {
+        ui.onNodeWithText("Demo").assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        ui.onAllNodesWithText("Models").onFirst().assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val title = layouts.single()
+        check(!title.isLineEllipsized(0) && title.getLineEnd(0, visibleEnd = true) == "Models".length)
+        check(title.getLineRight(0) - title.getLineLeft(0) <= title.size.width + 1f)
+        ui.onNodeWithContentDescription("Collections").assertIsDisplayed().performClick()
+        ui.onNodeWithText("Weekend projects").assertIsDisplayed()
+    }
+
+    @Test
     fun collectionsOpenFromModelsAndFilterTheGrid() {
-        tap("Collections")
+        ui.onNodeWithContentDescription("Collections").assertIsDisplayed().performClick()
         tap("Weekend projects")
         ui.onNodeWithText("Helix vase").assertIsDisplayed()
         ui.onNodeWithText("Planetary gear").assertDoesNotExist()
