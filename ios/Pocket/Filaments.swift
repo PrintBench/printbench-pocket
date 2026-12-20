@@ -60,7 +60,7 @@ struct Filaments: View {
             Label("Enter manually", systemImage: "pencil")
           }
         } label: {
-          Label("New filament", systemImage: "plus")
+          Text("Add filament")
         }
       }
     }.sheet(item: $mode) { choice in

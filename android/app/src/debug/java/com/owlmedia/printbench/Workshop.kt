@@ -258,7 +258,7 @@ class Workshop(private val context: Context) : Api {
                                             m.items("collections").any {
                                                 it.id == query["collectionId"]
                                             })
-                                }
+                                }.sortedWith(compareBy({ it.name }, { it.id }))
                             )
                         else
                             one(models)

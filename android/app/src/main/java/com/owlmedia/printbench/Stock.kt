@@ -40,30 +40,32 @@ fun Row.suggestion(type: String): String {
 fun Bench.Filaments() {
     val edit = can("filament:write")
     var menu by remember { mutableStateOf(false) }
-    Screen(
-        actions = {
-            if (edit)
-                Box {
-                    Glyph(Icons.Outlined.Add, "New filament") { menu = true }
-                    DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(
-                            { Text("From catalogue") },
-                            {
-                                menu = false
-                                open("Filament catalogue") { Catalogue() }
-                            },
-                        )
-                        DropdownMenuItem(
-                            { Text("Enter manually") },
-                            {
-                                menu = false
-                                open("New filament") { FilamentEditor() }
-                            },
-                        )
-                    }
+    Screen {
+        if (edit) {
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                TextButton(onClick = { menu = true }) {
+                    Icon(Icons.Outlined.Add, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Add filament")
                 }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(
+                        { Text("From catalogue") },
+                        {
+                            menu = false
+                            open("Filament catalogue") { Catalogue() }
+                        },
+                    )
+                    DropdownMenuItem(
+                        { Text("Enter manually") },
+                        {
+                            menu = false
+                            open("New filament") { FilamentEditor() }
+                        },
+                    )
+                }
+            }
         }
-    ) {
         Feed("filaments") { f ->
             Swipe(edit, { remove("filaments/${f.id}", f.name, false) }) {
                 LinkRow({ open(f.name) { Inventory(f) } }) {

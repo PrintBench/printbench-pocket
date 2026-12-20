@@ -229,6 +229,9 @@
                 }
               }
               return true
+            }.sorted { lhs, rhs in
+              ((lhs["name"] as? String ?? ""), (lhs["publicId"] as? String ?? ""))
+                < ((rhs["name"] as? String ?? ""), (rhs["publicId"] as? String ?? ""))
             })
         }
         if var row = models.first(where: { $0["publicId"] as? String == id }) {
