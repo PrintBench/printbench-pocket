@@ -2,5 +2,22 @@
   {
     "version": "1.0.0",
     "build": 1
+  },
+  {
+    "version": "1.1.0",
+    "build": 2,
+    "changes": {
+      "shared": [
+        "Browse collections directly from Models.",
+        "Link a model when creating a queue request. The suggested title updates when you change models.",
+        "Find the Add filament action more easily on the stock screen.",
+        "Read long lists of model tags across multiple lines."
+      ],
+      "ios": [
+        "The search field stays visible as you scroll through Models.",
+        "Keep your search text while queue model results refresh."
+      ],
+      "android": []
+    }
   }
 ]
