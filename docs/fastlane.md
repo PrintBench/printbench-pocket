@@ -111,26 +111,23 @@ bundle exec fastlane compare_references target:ios
 
 ## Prepare a release locally
 
-Check the intended versions without editing files. Replace the examples
-with the actual versions, without tag prefixes.
+Follow the [shared release checklist](releasing.md). Choose one higher X.Y.Z
+version for both platforms. Run the preparation command once on a branch.
 
 ```sh
-bundle exec fastlane release_check ios:1.0 android:1.0.0
-bundle exec fastlane ios release_check version:1.0
-bundle exec fastlane android release_check version:1.0.0
+bundle exec fastlane prepare_release version:1.1.0
 ```
 
-On a release branch, use only the lane for the platform being prepared.
+Preparation edits both projects and archives the pending notes before running
+the builds. Retry the checks without incrementing again using the first command
+below, or check one platform with the corresponding lane.
 
 ```sh
-bundle exec fastlane ios prepare_release version:1.2.0
-bundle exec fastlane android prepare_release version:1.2.0
+bundle exec fastlane release_check version:1.1.0
+bundle exec fastlane ios release_check version:1.1.0
+bundle exec fastlane android release_check version:1.1.0
 ```
 
-Each invocation edits tracked version settings and increments the build
-number once, including both iOS targets and configurations. It runs the
-platform checks with the intended tag and writes a local notes template in
-`fastlane/output` on success. If verification fails, review the edits and
-retry with `release_check` to avoid another increment. Review the diff and
-complete the [release checklist](releasing.md). These lanes never create
-tags, change signing credentials, upload builds or publish releases.
+Each check exports platform text to `fastlane/output/<platform>-<version>.txt`.
+These lanes never create tags, change signing credentials, upload builds or
+publish releases.

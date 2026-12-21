@@ -21,6 +21,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Check shared versions and release history
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ -n "$BASE" ]] && git cat-file -e "$BASE:releases/history.json" 2>/dev/null; then
+            export RELEASE_BASE="$BASE"
+          fi
+          ruby fastlane/versions.rb
+          ruby fastlane/check_versions.rb
       - run: xcodebuild -version
       - name: Build Pocket and verify the embedded Live Activity
         run: ./ios/scripts/verify.sh
