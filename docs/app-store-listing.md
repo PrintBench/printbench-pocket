@@ -106,11 +106,21 @@ PrintBench Pocket is open source and licensed under AGPL-3.0.
 
 ---
 
-## What's New in This Version (version 1.0)
+## What's New in This Version
+
+For 1.1.0, use the iOS text from [release history](../releases/history.json).
+Run `ruby fastlane/versions.rb ios v1.1.0` from the repository root at the
+1.1.0 release commit to combine the shared and iOS notes. For subsequent
+versions, follow the [release checklist](releasing.md#ios-and-app-store).
+
+<details>
+<summary>Original version 1.0 copy</summary>
 
 ```
 The first release of PrintBench Pocket. Browse your models, manage the print queue, keep filament stock up to date, log prints and check on your printers, all from your own PrintBench server. Pin a print to the Lock Screen to follow it while you're away from the desk.
 ```
+
+</details>
 
 ---
 
@@ -145,26 +155,17 @@ shared inbox rather than a personal address.
 
 ### What to Test (4,000 characters max, one per build)
 
-For the first build:
+For 1.1.0
 
 ```
-This is the first beta. Here's what we'd most like you to try.
+Please try these changes with test data and tell us where you get stuck.
 
-• Connecting: set up Pocket with your server address and token. If it won't connect, tell us what the error said and how your server is hosted (reverse proxy, subfolder, home network and so on).
-• Models: search, open a few models and follow a creator or collection. Try importing a model from a link.
-• Queue: add a model to the queue, change a request's status and delete one.
-• Filaments: add a filament from the catalogue, add a spool and enter a weight.
-• Prints: log a print against a spool and check the grams came off the right one.
-• Live Activities: pin something to the Lock Screen, lock your phone for a while, then tap refresh. Tell us if it goes stale or stops updating.
-• Large text and VoiceOver: if you use either, we'd love to know where things don't read well.
+• Open Collections from Models and browse a collection. Back in Models, scroll through the list and check that search stays visible.
+• Open a model with lots of tags. Can you read them all, including with larger text?
+• Create a queue request and search for a model. Keep typing as results load, then select a model and switch to another. Check that the suggested title updates and that your own edits are preserved.
+• In Filaments, find Add filament and try both the catalogue and manual entry options.
 
-To send feedback, take a screenshot and tap Share Beta Feedback, or open TestFlight and choose Send Beta Feedback. Tell us what you expected to happen and what happened instead. Include your PrintBench server version if it's a connection problem.
-```
-
-For later builds, keep it short and say what's changed, for example:
-
-```
-Fixes the queue not refreshing after you change a request's status. Please check that updates now show up straight away, both in the list and on the Lock Screen.
+Send feedback through TestFlight. Please keep server addresses, tokens and private workshop details out of screenshots.
 ```
 
 ### Beta App Review information
