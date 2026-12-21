@@ -1,0 +1,12 @@
+{
+  "shared": [
+    "Browse collections directly from Models.",
+    "Link a model when creating a queue request. The suggested title updates when you change models.",
+    "Add filament directly from the stock screen.",
+    "Read long lists of model tags across multiple lines."
+  ],
+  "ios": [
+    "Keep your search text while queue model results refresh."
+  ],
+  "android": []
+}

@@ -113,7 +113,7 @@ See [SUPPORT.md](SUPPORT.md) for connection troubleshooting and what to include 
 
 Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup and the repository workflow.
 
-Pocket builds independently of the PrintBench server. The [iOS app](ios/) uses SwiftUI, ActivityKit and WidgetKit. The [Android app](android/) uses Kotlin and Jetpack Compose. Pocket has its own versions, build numbers and release tags. Keep the Pocket and PocketLive targets on the same version and build number.
+Pocket builds independently of the PrintBench server. The [iOS app](ios/) uses SwiftUI, ActivityKit and WidgetKit. The [Android app](android/) uses Kotlin and Jetpack Compose. Pocket has its own versions, build numbers and release tags. Android, Pocket and PocketLive share one version and build number. Use the [release checklist](docs/releasing.md) to update them together.
 
 ### Run the demo in Xcode
 

@@ -10,27 +10,10 @@ rescue RuntimeError => error
   raise unless error.message.include?(message)
 end
 
-Dir.mktmpdir do |root|
-  %w[ios/PrintBench\ Pocket.xcodeproj/project.pbxproj android/app/build.gradle.kts].each do |path|
-    FileUtils.mkdir_p(File.dirname("#{root}/#{path}"))
-    FileUtils.cp(File.join(__dir__, "..", path), "#{root}/#{path}")
-  end
-  Dir.mkdir("#{root}/fastlane")
-  Dir.chdir("#{root}/fastlane") do
-    ios = "../ios/PrintBench Pocket.xcodeproj/project.pbxproj"
-    android = "../android/app/build.gradle.kts"
-    ios_build = File.read(ios)[/CURRENT_PROJECT_VERSION = (\d+)/, 1].to_i
-    code = File.read(android)[/versionCode = (\d+)/, 1].to_i
-    expect_failure("numeric") { Versions.prepare(:android, "1.2") }
-    Versions.prepare(:ios, "2.3")
-    Versions.prepare(:android, "2.3.4")
-    raise unless File.read(ios).scan("MARKETING_VERSION = 2.3;").size == 4
-    raise unless File.read(ios).scan("CURRENT_PROJECT_VERSION = #{ios_build + 1};").size == 4
-    raise unless File.read(android).include?('versionName = "2.3.4"')
-    raise unless File.read(android).include?("versionCode = #{code + 1}\n")
-    File.write(ios, File.read(ios).sub("MARKETING_VERSION = 2.3;", "MARKETING_VERSION = 2.4;"))
-    expect_failure("inconsistent") { Versions.prepare(:ios, "3.0") }
+require_relative "check_versions"
 
+Dir.mktmpdir do |root|
+  Dir.chdir(root) do
     options = { target: "ios" }
     FileUtils.mkdir_p("output/ios")
     image = ChunkyPNG::Image.new(2, 3)

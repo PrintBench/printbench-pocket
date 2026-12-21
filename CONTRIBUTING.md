@@ -25,6 +25,10 @@ describe the user-visible result. Include sanitised screenshots for visual
 changes and note any new API requirements or older-server behaviour. Update
 the README when setup, permissions or supported actions change.
 
+For user-visible changes, add a sentence to [pending release notes](releases/unreleased.json)
+under `shared`, `ios` or `android`. Leave version bumps to the
+[shared release process](docs/releasing.md).
+
 Follow the [testing guide](docs/testing.md). Run `./ios/scripts/verify.sh` before
 submitting and list which scenarios you exercised. CI builds both configurations
 and checks the embedded extension. Manual device checks still matter for Live

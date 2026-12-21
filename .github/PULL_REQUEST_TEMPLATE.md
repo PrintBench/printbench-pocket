@@ -7,6 +7,10 @@
 <!-- Note required API capabilities, token scopes and behaviour on older servers.
 Link updated documentation or explain why none is needed. -->
 
+## Release notes
+
+- [ ] Updated `releases/unreleased.json` for each affected platform or explained why users see no change.
+
 ## Tests
 
 <!-- For each new test, describe the scenario or contract it covers and how

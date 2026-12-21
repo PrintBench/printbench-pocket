@@ -11,7 +11,7 @@ def check_build(target, version = nil)
   command = ["../#{target == :ios ? 'ios/scripts' : 'android'}/verify.sh"]
   if version
     prefix = target == :ios ? "RELEASE_TAG=v" : "ANDROID_RELEASE_TAG=android-v"
-    command.unshift("env", prefix + Versions.validate(target, version))
+    command.unshift("env", prefix + Versions.validate(version))
   end
   sh(*command)
 end
@@ -22,12 +22,23 @@ lane :verify do
   check_build(:ios)
 end
 
+def check_release(target, version)
+  tag = (target == :ios ? "v" : "android-v") + Versions.validate(version)
+  notes = Versions.release(target, tag)
+  FileUtils.mkdir_p("output")
+  File.write("output/#{target}-#{version}.txt", notes + "\n")
+  check_build(target, version)
+end
+
 desc "Check both intended tags against the built products"
 lane :release_check do |options|
-  ios = Versions.validate(:ios, options[:ios])
-  android = Versions.validate(:android, options[:android])
-  check_build(:android, android)
-  check_build(:ios, ios)
+  [:android, :ios].each { |target| check_release(target, options[:version]) }
+end
+
+desc "Record pending changes, increment both projects and verify locally"
+lane :prepare_release do |options|
+  Versions.prepare(options[:version])
+  release_check(version: options[:version])
 end
 
 [:ios, :android].each do |target|
@@ -39,22 +50,7 @@ end
 
     desc "Verify a proposed release version without editing files"
     lane :release_check do |options|
-      check_build(target, Versions.validate(target, options[:version]))
-    end
-
-    desc "Update the version, increment the build number and verify locally"
-    lane :prepare_release do |options|
-      version = options[:version]
-      number = Versions.prepare(target, version)
-      check_build(target, version)
-      FileUtils.mkdir_p("output")
-      File.write("output/#{target}-#{version}.md", <<~NOTES)
-        # Pocket #{target} #{version} (build #{number})
-
-        - Changes to review
-        - Server compatibility and token scopes
-        - Device checks and known limitations
-      NOTES
+      check_release(target, options[:version])
     end
   end
 end
