@@ -3,6 +3,14 @@ name: Pocket UI
 on:
   pull_request:
     types: [opened, reopened, synchronize]
+    paths:
+      - 'android/**'
+      - 'ios/**'
+      - 'fastlane/**'
+      - 'Gemfile'
+      - 'Gemfile.lock'
+      - '.gitattributes'
+      - '.github/workflows/pocket-ui.yml'
   workflow_dispatch:
 
 permissions:

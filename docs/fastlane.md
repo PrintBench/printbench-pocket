@@ -77,8 +77,12 @@ Continue the [manual checks](testing.md), including accessibility and Live Activ
 
 ## GitHub Actions
 
-**Pocket UI** runs on PR open, reopen and new commits. Its two jobs run
-independently. Each runs `smoke` once and then `compare_references` against
+**Pocket UI** runs on PR open, reopen and new commits when the PR changes
+Android or iOS files, Fastlane code or references, the bundle files,
+`.gitattributes` or the Pocket UI workflow itself. Both jobs run for these
+changes because Android also uses iOS demo artwork. PRs limited to files such
+as documentation, issue templates or Dependabot settings skip both jobs.
+Each job runs `smoke` once and then `compare_references` against
 the seven reviewed images in `fastlane/references/<platform>`. The comparison
 uses the PR checkout, so reviewers should inspect changes to those PNGs.
 Use reviewed captures from the corresponding GitHub runner for each platform.
