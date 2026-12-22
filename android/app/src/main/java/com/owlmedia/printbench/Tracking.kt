@@ -63,7 +63,12 @@ class Tracker(private val context: Context, private val api: Api) {
             stop()
             return
         }
-        val label = if (item.path.endsWith("/status")) result.probe() else status.pretty()
+        val label =
+            when {
+                item.path.endsWith("/status") -> result.probe()
+                item.path.startsWith("queue/") -> requestStatus(status)
+                else -> status.pretty()
+            }
         manager.createNotificationChannel(
             NotificationChannel(channel, "Print status", NotificationManager.IMPORTANCE_LOW)
         )

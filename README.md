@@ -30,7 +30,7 @@ Pocket connects to your self-hosted [PrintBench](https://github.com/PrintBench/p
 
 - **Browse your model library.** Search by name, browse creators and collections, look through model files and save favourites.
 - **Organise and import models.** Update names and notes, add models to collections or import links from Printables, MakerWorld and Thingiverse into a writable library.
-- **Manage the print queue.** Create and update requests, link them to models and review open or closed work.
+- **Manage the print queue.** Create and update requests, link them to models, assign them to a printer and see what is overdue.
 - **Keep track of filament.** Add filaments manually or from the catalogue, record spool measurements and inspect stock changes.
 - **Log your prints.** Record results and notes, review print history and deduct material from a selected spool.
 - **Check printers and send files.** View the available printer status and send compatible files with the required permissions.
@@ -39,6 +39,7 @@ Pocket connects to your self-hosted [PrintBench](https://github.com/PrintBench/p
 <p align="center">
   <img src="docs/android/welcome.png" alt="The Android connection welcome screen" width="225">
   <img src="docs/android/queue.png" alt="The Pocket print queue in the Android demo workshop" width="225">
+  <img src="docs/ios/queue.png" alt="The Pocket print queue in the iPhone demo workshop" width="225">
 </p>
 
 ## Quick start
@@ -62,7 +63,7 @@ If you are in the Debug workshop, choose **Demo → Set up my server** first.
 | Move          | `model:write`, `library:read`     | Move files to another writable library                                                                                |
 | URL imports   | `model:upload`, `library:read`    | Import a model page into a writable library                                                                           |
 | Delete        | `model:delete`                    | Remove a model from the library and keep its files                                                                    |
-| Queue         | `queue:read`, `queue:write`       | View, add, edit and delete requests, change status                                                                    |
+| Queue         | `queue:read`, `queue:write`       | View, add, edit and delete requests, change status or printer                                                             |
 | Filaments     | `filament:read`, `filament:write` | Add manually or from the catalogue, edit or archive, manage spools and inspect stock changes                          |
 | Prints        | `print:read`, `print:write`       | View history, log a print from a model, edit results and notes. Select a spool when logging to deduct grams           |
 | Printers      | `printer:read`, `printer:send`    | List printers, check status and send compatible files from a model                                                    |
@@ -88,7 +89,11 @@ Instance administration, printer setup, user management, logs and diagnostics re
 
 - Open **Collections** from Models to browse the collections you can access. You can also open a model and tap a creator or collection in Details. Use Back to return to your previous results.
 - In Queue, choose Open or Closed and swipe left on a request, or open it and choose **Delete request**. Confirm to remove it permanently. Change its status to Cancelled instead to keep a record.
-- When adding a request from Queue, choose an optional model. You can search by name and open the linked model from the saved request.
+- With an up-to-date server, Queue shows how many requests are open, overdue, due soon and printing. Tap a count to see only those. Each request shows its reference, such as PB-001.
+- Choose a model when adding or editing a request, or describe something that is not in your library yet and link it later. You can search by name and open the linked model from the saved request.
+- Pick a printer to record where a request is being printed. This does not send a file or start the printer. Assigning a printer needs a member account.
+- Mark a request Failed or Re-print to keep it open. Marking a linked request Printed or Failed also logs a print.
+- Older servers have no references, counts, printers, Failed or Re-print, so Pocket leaves them out.
 - In Filaments, swipe left or open the filament’s **…** menu and choose **Delete filament**. Confirming archives the filament and removes its spools from stock totals. Existing print history is preserved.
 - Tap **+** in Models to import a Printables, MakerWorld or Thingiverse model page. Connect MakerWorld or Thingiverse in Account settings first. Choose a writable library and keep the sheet open to see the result. The server continues the import if you leave. The demo simulates a new model without fetching the URL.
 - Long-press a model card or open the model to queue it, add it to an existing collection, move it or delete it. Deletion requires confirmation and keeps the files on disk. Subsequent scans skip that model.

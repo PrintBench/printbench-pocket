@@ -5,43 +5,168 @@ struct RequestItem: Decodable, Identifiable {
   let notes, material, requestedBy, dueAt: String?
   let quantity: Int
   let model: ModelLink?
+  // Absent from servers that predate references and printer assignment.
+  let reference: String?
+  let printer: AssignedPrinter?
+
+  static let closed = ["done", "cancelled"]
+  static let statuses = ["requested", "printing", "failed", "reprint", "done", "cancelled"]
+  static let earlierStatuses = ["requested", "printing", "done", "cancelled"]
+  /// The names PrintBench uses on the web.
+  static func label(_ status: String) -> String {
+    switch status {
+    case "requested": "Pending"
+    case "reprint": "Re-print"
+    case "done": "Printed"
+    default: status.replacingOccurrences(of: "_", with: " ").capitalized
+    }
+  }
+  static func tint(_ status: String) -> Color {
+    switch status {
+    case "done": .green
+    case "failed": .red
+    case "reprint": .orange
+    case "cancelled": .secondary
+    default: .bench
+    }
+  }
+
+  var due: Date? { dueAt.flatMap(Date.init(timestamp:)) }
+  var isOverdue: Bool {
+    guard let due, !Self.closed.contains(status) else { return false }
+    return due < .workshopNow
+  }
+  var summary: String {
+    [
+      requestedBy.map { "For " + $0 }, material, printer?.name,
+      due.map { "Due " + $0.formatted(date: .abbreviated, time: .omitted) },
+    ].compactMap { $0 }.joined(separator: " · ")
+  }
 }
 struct ModelLink: Decodable { let publicId, name: String }
+struct AssignedPrinter: Decodable {
+  /// Nil once the printer has been removed from PrintBench. The name is kept.
+  let id: String?
+  let name: String
+}
+
+extension Date {
+  /// PrintBench sends fractional seconds, which the plain ISO 8601 style rejects.
+  init?(timestamp: String) {
+    let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+    guard
+      let date = (try? fractional.parse(timestamp)) ?? (try? Date.ISO8601FormatStyle().parse(timestamp))
+    else { return nil }
+    self = date
+  }
+  /// Something needed on Friday is not overdue on Friday morning.
+  var endOfDay: Date {
+    Calendar.current.date(bySettingHour: 23, minute: 59, second: 59, of: self) ?? self
+  }
+  static var workshopNow: Date {
+    #if DEBUG
+      // UI tests use a fixed day so their screenshots do not change.
+      if ProcessInfo.processInfo.arguments.contains("-PocketUITest") {
+        return Date(timeIntervalSince1970: 1_768_435_200)
+      }
+    #endif
+    return .now
+  }
+}
+
+struct QueueStats: Decodable {
+  let printing: Int
+  let open, overdue, dueSoon: Int?
+}
+struct QueueOption: Decodable, Identifiable { let id, name: String }
+
+/// What the connected server's queue can do. Older servers count neither open nor due soon, reject
+/// the failed and re-print statuses, and have no list of people or printers.
+struct QueueSupport {
+  let stats: QueueStats
+  var people: [QueueOption] = []
+  var printers: [QueueOption] = []
+  var isCurrent: Bool { stats.open != nil }
+  var openStatuses: String {
+    (isCurrent ? RequestItem.statuses : RequestItem.earlierStatuses)
+      .filter { !RequestItem.closed.contains($0) }.joined(separator: ",")
+  }
+}
+extension API {
+  func queueSupport(choices: Bool = false) async throws -> QueueSupport {
+    var support = QueueSupport(stats: try await get("queue/stats"))
+    if choices && support.isCurrent {
+      support.people = try await every("queue/requesters")
+      support.printers = try await every("queue/printers")
+    }
+    return support
+  }
+  private func every<Item: Decodable>(_ path: String) async throws -> [Item] {
+    var items: [Item] = []
+    var cursor: String?
+    repeat {
+      let page: Page<Item> = try await get(path, cursor.map { ["cursor": $0] } ?? [:])
+      items += page.data
+      cursor = page.nextCursor
+    } while cursor != nil
+    return items
+  }
+}
 
 struct QueueScreen: View {
+  private enum Focus: Hashable { case open, overdue, soon, printing, closed }
   @EnvironmentObject var bench: Bench
-  @State private var closed = false
+  @State private var focus = Focus.open
   @State private var pending: Removal?
+  @State private var support: QueueSupport?
+  @State private var failure: String?
+
+  private var query: [String: String] {
+    switch focus {
+    case .open: ["status": support?.openStatuses ?? ""]
+    case .overdue: ["due": "overdue"]
+    case .soon: ["due": "soon"]
+    case .printing: ["status": "printing"]
+    case .closed: ["status": RequestItem.closed.joined(separator: ",")]
+    }
+  }
   var body: some View {
     VStack(spacing: 0) {
-      Picker("Queue status", selection: $closed) {
+      Picker(
+        "Queue status",
+        selection: Binding(get: { focus == .closed }, set: { focus = $0 ? .closed : .open })
+      ) {
         Text("Open").tag(false)
         Text("Closed").tag(true)
       }.pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8)
-      Feed(path: "queue", query: ["status": closed ? "done,cancelled" : "requested,printing"]) {
-        (items: [RequestItem]) in
-        ForEach(items) { item in
-          NavigationLink {
-            RequestEditor(item: item)
-          } label: {
-            VStack(alignment: .leading, spacing: 8) {
-              Text(item.title).font(.headline)
-              HStack {
-                Badge(text: item.status, color: item.status == "done" ? .green : .bench)
-                if item.priority != "normal" {
-                  Badge(text: item.priority, color: item.priority == "high" ? .orange : .secondary)
-                }
-                Spacer()
-                Text("×\(item.quantity)").monospacedDigit()
-              }
-              if let material = item.material {
-                Text(material).font(.caption).foregroundStyle(.secondary)
-              }
-            }.padding(.vertical, 5)
-          }.swipeToDelete(.request(item), pending: $pending, permitted: bench.can("queue:write"))
+      if let support {
+        if let open = support.stats.open {
+          HStack(spacing: 8) {
+            tile("Open", open, .open)
+            tile("Overdue", support.stats.overdue ?? 0, .overdue, alert: .red)
+            tile("Due soon", support.stats.dueSoon ?? 0, .soon, alert: .orange)
+            tile("Printing", support.stats.printing, .printing)
+          }.padding(.horizontal).padding(.bottom, 8)
         }
-      }.id(closed)
+        Feed(path: "queue", query: query, refreshed: load) { (items: [RequestItem]) in
+          ForEach(items) { item in
+            NavigationLink {
+              RequestEditor(item: item)
+            } label: {
+              RequestRow(item: item)
+            }.swipeToDelete(.request(item), pending: $pending, permitted: bench.can("queue:write"))
+          }
+        }.id(focus)
+      } else if let failure {
+        List {
+          Text(failure).foregroundStyle(.secondary)
+          Button("Retry") { Task { await load() } }
+        }
+      } else {
+        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
     }
+      .task(id: bench.revision) { await load() }
       .confirmRemoval($pending)
       .toolbar {
         if bench.can("queue:write") {
@@ -53,6 +178,68 @@ struct QueueScreen: View {
         }
       }
   }
+  private func load() async {
+    do {
+      let latest = try await bench.api.queueSupport()
+      guard !Task.isCancelled else { return }
+      support = latest
+      failure = nil
+    } catch {
+      // Keep the last counts. The list reports its own failures.
+      if !Task.isCancelled { failure = error.localizedDescription }
+    }
+  }
+  private func tile(_ label: String, _ count: Int, _ target: Focus, alert: Color? = nil)
+    -> some View
+  {
+    Button {
+      focus = target
+    } label: {
+      VStack(spacing: 2) {
+        Text("\(count)").font(.title3.bold().monospacedDigit())
+          .foregroundStyle(count > 0 ? alert ?? .primary : .primary)
+        Text(label).font(.caption).foregroundStyle(.secondary)
+          .lineLimit(1).minimumScaleFactor(0.7)
+      }.frame(maxWidth: .infinity).padding(.vertical, 8)
+        .background(
+          Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12)
+        )
+        .overlay {
+          if focus == target {
+            RoundedRectangle(cornerRadius: 12).strokeBorder(Color.bench, lineWidth: 1.5)
+          }
+        }
+    }.buttonStyle(.plain)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("\(label), \(count)")
+      .accessibilityAddTraits(focus == target ? [.isButton, .isSelected] : .isButton)
+      .accessibilityIdentifier("queue-stat-" + label)
+  }
+}
+private struct RequestRow: View {
+  let item: RequestItem
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      VStack(alignment: .leading, spacing: 2) {
+        if let reference = item.reference {
+          Text(reference).font(.caption.monospaced()).foregroundStyle(.secondary)
+        }
+        Text(item.title).font(.headline)
+      }
+      HStack {
+        Badge(label: RequestItem.label(item.status), color: RequestItem.tint(item.status))
+        if item.isOverdue { Badge(label: "Overdue", color: .red) }
+        if item.priority != "normal" {
+          Badge(text: item.priority, color: item.priority == "high" ? .orange : .secondary)
+        }
+        Spacer()
+        Text("×\(item.quantity)").monospacedDigit()
+      }
+      if !item.summary.isEmpty {
+        Text(item.summary).font(.caption).foregroundStyle(.secondary)
+      }
+    }.padding(.vertical, 5)
+  }
 }
 struct RequestEditor: View {
   @EnvironmentObject var bench: Bench
@@ -61,6 +248,7 @@ struct RequestEditor: View {
   @State private var selectedModel: ModelLink?
   @State private var choosingModel = false
   @State private var pending: Removal?
+  @State private var support: QueueSupport?
   @State var title: String
   @State var priority: String
   @State var status: String
@@ -68,9 +256,13 @@ struct RequestEditor: View {
   @State var notes: String
   @State var person: String
   @State var quantity: Int
+  @State private var printer: String
+  @State private var hasDueDate: Bool
+  @State private var due: Date
   init(item: RequestItem? = nil, model: Model? = nil) {
     self.item = item
-    _selectedModel = State(initialValue: model.map { ModelLink(publicId: $0.id, name: $0.name) })
+    _selectedModel = State(
+      initialValue: item?.model ?? model.map { ModelLink(publicId: $0.id, name: $0.name) })
     _title = State(initialValue: item?.title ?? model?.name ?? "")
     _priority = State(initialValue: item?.priority ?? "normal")
     _status = State(initialValue: item?.status ?? "requested")
@@ -78,65 +270,115 @@ struct RequestEditor: View {
     _material = State(initialValue: item?.material ?? "")
     _notes = State(initialValue: item?.notes ?? "")
     _person = State(initialValue: item?.requestedBy ?? "")
+    _printer = State(initialValue: Self.key(item?.printer))
+    _hasDueDate = State(initialValue: item?.due != nil)
+    _due = State(initialValue: item?.due ?? .workshopNow.endOfDay)
+  }
+  /// A removed printer has no id, but the request still shows its name.
+  private static func key(_ printer: AssignedPrinter?) -> String {
+    printer.map { $0.id ?? "removed" } ?? ""
+  }
+  private var printers: [QueueOption] {
+    var options = support?.printers ?? []
+    let key = Self.key(item?.printer)
+    if let assigned = item?.printer, !options.contains(where: { $0.id == key }) {
+      options.append(QueueOption(id: key, name: assigned.name))
+    }
+    return options
+  }
+  private var statuses: [String] {
+    let known = support?.isCurrent == true ? RequestItem.statuses : RequestItem.earlierStatuses
+    return known.contains(status) ? known : known + [status]
+  }
+  private var consequence: String? {
+    guard let item, item.status != status, selectedModel != nil else { return nil }
+    if status == "done" { return "Saving will also log a print for this model." }
+    guard support?.isCurrent == true else { return nil }
+    if status == "failed" { return "Saving will also log a failed print for this model." }
+    if status == "requested", ["done", "failed"].contains(item.status) {
+      return "Saving will also withdraw the print this request logged."
+    }
+    return nil
   }
   var body: some View {
     Form {
+      if let item, let reference = item.reference {
+        LabeledContent("Reference", value: reference)
+      }
       if let link = item?.model, bench.can("model:read") {
         NavigationLink(link.name) { ModelScreen(id: link.publicId) }
       }
-      if item == nil && bench.can("queue:write") && bench.can("model:read") {
-        Section("Model") {
+      if bench.can("queue:write") && bench.can("model:read") {
+        Section {
           Button {
             choosingModel = true
           } label: {
-            LabeledContent("Choose model", value: selectedModel?.name ?? "Optional")
+            LabeledContent("Choose model", value: selectedModel?.name ?? "Not in the library")
           }.accessibilityIdentifier("queue-choose-model")
           if selectedModel != nil {
             Button("Remove model link") { selectedModel = nil }
+          }
+        } header: {
+          Text("Model")
+        } footer: {
+          if selectedModel == nil {
+            Text("Not in the library yet? Describe it below and link the model once you have it.")
           }
         }
       }
       Group {
         Section("Request") {
           TextField("Title", text: $title)
-          TextField("Requested by", text: $person)
+          HStack {
+            TextField("Requested by", text: $person)
+            if let people = support?.people, !people.isEmpty {
+              Menu {
+                ForEach(people) { known in Button(known.name) { person = known.name } }
+              } label: {
+                Image(systemName: "person.crop.circle.badge.plus")
+              }.accessibilityLabel("Choose a person")
+            }
+          }
           Stepper("Quantity · \(quantity)", value: $quantity, in: 1...999)
           Picker("Priority", selection: $priority) {
             ForEach(["low", "normal", "high"], id: \.self) { Text($0.capitalized) }
           }
           TextField("Material", text: $material)
           TextField("Notes", text: $notes, axis: .vertical)
-          if let due = item?.dueAt { LabeledContent("Due", value: String(due.prefix(10))) }
+          Toggle("Needed by a date", isOn: $hasDueDate)
+          if hasDueDate {
+            DatePicker("Needed by", selection: $due, displayedComponents: .date)
+          }
         }
-        if let item {
+        if !printers.isEmpty {
           Section {
-            Picker("Status", selection: $status) {
-              ForEach(["requested", "printing", "done", "cancelled"], id: \.self) {
-                Text($0.capitalized)
-              }
+            Picker("Printer", selection: $printer) {
+              Text("Not assigned").tag("")
+              ForEach(printers) { Text($0.name).tag($0.id) }
             }
           } footer: {
-            if item.model != nil && status == "done" && item.status != status {
-              Text("Saving will also log a print for this model.")
+            Text("Records where this is printed. Nothing is sent to the printer.")
+          }
+        }
+        if item != nil {
+          Section {
+            Picker("Status", selection: $status) {
+              ForEach(statuses, id: \.self) { Text(RequestItem.label($0)) }
             }
+          } footer: {
+            if let consequence { Text(consequence) }
           }
         }
       }.disabled(!bench.can("queue:write"))
-      if let item, ["requested", "printing"].contains(item.status) {
+      if let item, !RequestItem.closed.contains(item.status) {
         TrackButton(target: .init(source: .queue, id: item.id, name: item.title))
       }
       if bench.can("queue:write") {
         Action(item == nil ? "Add to queue" : "Save request") {
-          var body: [String: Any] = [
-            "title": title.clean, "quantity": quantity, "priority": priority,
-            "material": material.nullable, "notes": notes.nullable, "requestedBy": person.nullable,
-          ]
           if let item {
-            if item.status != status { body["status"] = status }
-            try await bench.write("queue/" + item.id, body, method: "PATCH")
+            try await bench.write("queue/" + item.id, changes(to: item), method: "PATCH")
           } else {
-            body["modelPublicId"] = selectedModel?.publicId
-            try await bench.write("queue", body)
+            try await bench.write("queue", changes(to: nil))
           }
           dismiss()
         }.disabled(title.clean.isEmpty)
@@ -146,6 +388,9 @@ struct RequestEditor: View {
           }
         }
       }
+    }.task {
+      // The form works without these. It only loses the suggestions and printer list.
+      support = try? await bench.api.queueSupport(choices: true)
     }.sheet(isPresented: $choosingModel) {
       QueueModelPicker { model in
         if title.clean.isEmpty || title == selectedModel?.name { title = model.name }
@@ -155,8 +400,25 @@ struct RequestEditor: View {
       item == nil ? "New request" : "Request"
     )
   }
+  /// Status, printer, model and due date are sent only when changed. Older servers do not know
+  /// every value, and some changes need more access than editing your own request.
+  private func changes(to item: RequestItem?) -> [String: Any] {
+    var body: [String: Any] = [
+      "title": title.clean, "quantity": quantity, "priority": priority,
+      "material": material.nullable, "notes": notes.nullable, "requestedBy": person.nullable,
+    ]
+    if let item, item.status != status { body["status"] = status }
+    if printer != Self.key(item?.printer) { body["printerId"] = printer.nullable }
+    if selectedModel?.publicId != item?.model?.publicId {
+      body["modelPublicId"] = selectedModel?.publicId.nullable ?? NSNull()
+    }
+    let day = hasDueDate ? due.endOfDay : nil
+    if day != item?.due?.endOfDay {
+      body["dueAt"] = day.map { $0.ISO8601Format() as Any } ?? NSNull()
+    }
+    return body
+  }
 }
-
 
 private struct QueueModelPicker: View {
   @Environment(\.dismiss) private var dismiss

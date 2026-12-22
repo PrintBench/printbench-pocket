@@ -169,19 +169,20 @@ fun Choice(
     value: String,
     options: List<String>,
     enabled: Boolean,
+    text: (String) -> String = String::pretty,
     select: (String) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
         Row(wide.clickable(enabled) { open = true }.padding(vertical = 10.dp)) {
             Text(label, Modifier.weight(1f))
-            Text(value.pretty(), color = muted)
+            Text(text(value), color = muted)
             Icon(Icons.Outlined.UnfoldMore, null, tint = muted)
         }
         DropdownMenu(open, { open = false }) {
             options.forEach {
                 DropdownMenuItem(
-                    { Text(it.pretty()) },
+                    { Text(text(it)) },
                     {
                         select(it)
                         open = false
