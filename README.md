@@ -33,7 +33,7 @@ Pocket connects to your self-hosted [PrintBench](https://github.com/PrintBench/p
 - **Manage the print queue.** Create and update requests, link them to models, assign them to a printer and see what is overdue.
 - **Keep track of filament.** Add filaments manually or from the catalogue, record spool measurements and inspect stock changes.
 - **Log your prints.** Record results and notes, review print history and deduct material from a selected spool.
-- **Check printers and send files.** View the available printer status and send compatible files with the required permissions.
+- **Check printers and send files.** See every printer you own with its make and model, view the status of the connected ones and send them compatible files with the required permissions.
 - **Follow work from your Lock Screen.** Track a queue request, print or printer with an iPhone Live Activity or an Android notification.
 
 <p align="center">
@@ -71,6 +71,8 @@ If you are in the Debug workshop, choose **Demo → Set up my server** first.
 Read scopes alone enable browsing. The printer status endpoint also requires `printer:send`. This grants permission to send jobs. Leave it off for a read-only token. Uploading defaults to keeping the printer stopped. Starting a print requires turning on **Start after upload** and confirming the destination.
 
 Instance administration, printer setup, user management, logs and diagnostics remain on desktop.
+
+Printers added in PrintBench without a connection are listed with their make and model. They have no status and are not offered when sending a file. Older servers send no make or model, so Pocket leaves them out.
 
 ## Documentation
 

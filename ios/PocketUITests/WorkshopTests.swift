@@ -176,6 +176,27 @@ final class WorkshopTests: XCTestCase {
   }
 
   @MainActor
+  func testPrinterWithNoConnectionShowsNoStatus() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-PocketUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launchEnvironment["POCKET_INITIAL_TAB"] = "4"
+    app.launch()
+
+    let model = app.staticTexts["Creality Ender 3 V3"]
+    XCTAssertTrue(model.waitForExistence(timeout: 8))
+    app.staticTexts["Garage Ender"].tap()
+    let note = NSPredicate(format: "label BEGINSWITH %@", "PrintBench has no connection")
+    XCTAssertTrue(app.staticTexts.matching(note).firstMatch.waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["Start Live Activity"].exists)
+
+    app.navigationBars.buttons.firstMatch.tap()
+    app.staticTexts["Voron 2.4"].tap()
+    XCTAssertTrue(app.staticTexts["Ready"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Start Live Activity"].exists)
+  }
+
+  @MainActor
   private func choose(_ option: String, from picker: String, in app: XCUIApplication) {
     let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", picker + ",")).firstMatch
     for _ in 0..<4 where !row.isHittable { app.swipeUp() }

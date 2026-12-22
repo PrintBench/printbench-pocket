@@ -402,6 +402,8 @@ fun Bench.Feed(
     path: String,
     query: Query = emptyMap(),
     grid: Boolean = false,
+    empty: String = "Nothing here yet",
+    keep: (Row) -> Boolean = { true },
     item: @Composable (Row) -> Unit,
 ) {
     key(path, query) {
@@ -419,9 +421,8 @@ fun Bench.Feed(
                 val page = api.call(path, if (next == null) query else query + ("cursor" to next))
                 require(page.has("data")) { "Unexpected response. Check your server version." }
                 rows =
-                    ((if (next == null) emptyList() else rows) + page.items("data")).distinctBy {
-                        it.id
-                    }
+                    ((if (next == null) emptyList() else rows) + page.items("data").filter(keep))
+                        .distinctBy { it.id }
                 cursor = page.str("nextCursor").optional()
                 loaded = revision
             } catch (e: Exception) {
@@ -474,12 +475,12 @@ fun Bench.Feed(
                                 Box(wide.padding(24.dp), contentAlignment = Alignment.Center) {
                                     CircularProgressIndicator()
                                 }
-                            rows.isEmpty() ->
+                            rows.isEmpty() && cursor == null ->
                                 Box(
                                     wide.padding(vertical = 90.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Heading("Nothing here yet")
+                                    Heading(empty)
                                 }
                             cursor != null -> Action("Load more") { more++ }
                         }

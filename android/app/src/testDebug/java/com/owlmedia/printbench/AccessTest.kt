@@ -85,8 +85,35 @@ class AccessTest {
             check(query["due"] == null && body?.has("printerId") != true) { "Unknown field" }
             check(path != "queue/requesters" && path != "queue/printers") { "Not found" }
             if (path == "queue/stats") return row("waiting" to 2, "printing" to 1)
+            if (path == "printers")
+                return workshop.call(path, query, method, body).also { page ->
+                    page.items("data").forEach { printer ->
+                        listOf("manufacturer", "model", "kind").forEach(printer::remove)
+                    }
+                }
             return workshop.call(path, query, method, body)
         }
+    }
+
+    @Test
+    fun printersOnAnEarlierServerStillShowTheirStatus() {
+        ui.setContent {
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            val session = remember {
+                val api = EarlierServer(Workshop(context))
+                val me = row(
+                    "user" to row("name" to "Sample"),
+                    "token" to row("scopes" to JSONArray(listOf("printer:read", "printer:send"))),
+                )
+                Bench(api, me, scope, Tracker(context, api)) {}
+            }
+            MaterialTheme { session.Dashboard() }
+        }
+        ui.onNodeWithText("Printers").performClick()
+        ui.onNodeWithText("Voron 2.4").performClick()
+        ui.onNodeWithText("Ready").assertExists()
+        ui.onNodeWithText("Model").assertDoesNotExist()
     }
 
     @Test

@@ -85,13 +85,24 @@ class Workshop(private val context: Context) : Api {
     private val changes = mutableMapOf<String, MutableList<Row>>()
     private val imports = mutableMapOf<String, Row>()
     private val printers =
-        listOf("Studio MK4S", "Voron 2.4", "Mini+").mapIndexed { i, name ->
-            row(
-                "id" to "p$i",
-                "name" to name,
-                "acceptedExtensions" to JSONArray(listOf("gcode", "bgcode", "3mf")),
+        listOf(
+                Triple("Studio MK4S", "Prusa", "MK4S"),
+                Triple("Voron 2.4", "Voron", "2.4 350"),
+                Triple("Mini+", "Prusa", "MINI+"),
+                Triple("Garage Ender", "Creality", "Ender 3 V3"),
             )
-        }
+            .mapIndexed { i, (name, manufacturer, model) ->
+                val connected = i < 3
+                row(
+                    "id" to "p$i",
+                    "name" to name,
+                    "manufacturer" to manufacturer,
+                    "model" to model,
+                    "kind" to if (connected) "network" else "reference",
+                    "acceptedExtensions" to
+                        JSONArray(if (connected) listOf("gcode", "bgcode", "3mf") else emptyList<String>()),
+                )
+            }
     private val states = mutableMapOf("p0" to "Printing", "p1" to "Ready", "p2" to "Offline")
     private val catalogue =
         listOf(
