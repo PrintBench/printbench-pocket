@@ -100,16 +100,6 @@ class QueueSupport(
 }
 
 suspend fun Api.queueSupport(choices: Boolean = false): QueueSupport {
-    suspend fun every(path: String): List<Row> {
-        val rows = mutableListOf<Row>()
-        var cursor: String? = null
-        do {
-            val page = call(path, cursor?.let { mapOf("cursor" to it) } ?: emptyMap())
-            rows += page.items("data")
-            cursor = page.str("nextCursor").optional()
-        } while (cursor != null)
-        return rows
-    }
     val stats = call("queue/stats")
     if (!choices || !stats.has("open")) return QueueSupport(stats)
     return QueueSupport(stats, every("queue/requesters"), every("queue/printers"))
@@ -572,11 +562,12 @@ fun Bench.PrintEditor(run: Row? = null, model: Row? = null): Unit = Screen {
     }
 }
 
-private val Row.make
+val Row.make
     get() = listOf(str("manufacturer"), str("model")).filter { it.isNotBlank() }.joinToString(" ")
 
 @Composable
 fun Bench.Printers() = Screen {
+    MaintenanceNotice()
     Feed("printers") { p ->
         LinkRow({ open(p.name) { Printer(p) } }) {
             Bar {
@@ -596,6 +587,13 @@ private fun Bench.Printer(p: Row) = Screen {
     val accepted = p.words("acceptedExtensions")
     Form {
         if (p.make.isNotEmpty()) Section { Info("Model", p.make) }
+        maintenance?.find { it.id == p.id }?.let { upkeep ->
+            Group {
+                LinkRow({ open(p.name) { PrinterTasks(p.id) } }) {
+                    Info("Maintenance", upkeep.standing())
+                }
+            }
+        }
         // Servers before printer models send no kind, and every printer there has a connection.
         if (p.str("kind") == "reference")
             Caption(

@@ -105,6 +105,10 @@ fun Bench.Dashboard() {
         val job = scope.launch { tracker.monitor() }
         onPauseOrDispose { job.cancel() }
     }
+    LifecycleResumeEffect(revision) {
+        val job = scope.launch { loadMaintenance() }
+        onPauseOrDispose { job.cancel() }
+    }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
             holder.SaveableStateProvider(page?.hashCode() ?: "tab-$tab") {
@@ -139,7 +143,9 @@ fun Bench.Dashboard() {
                         .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(icons[i], null, Modifier.size(25.dp), tint = color)
+                    BadgedBox({ if (i == tabs.lastIndex) MaintenanceCount() }) {
+                        Icon(icons[i], null, Modifier.size(25.dp), tint = color)
+                    }
                     Text(title, color = color, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 1)
                 }
             }
@@ -424,7 +430,7 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
             title = { Text("Create a token") },
             text = {
                 Text(
-                    "Open Account settings → API tokens. Choose model:read, queue:read, filament:read, print:read and printer:read as needed. Add write scopes for editing, like:write for favourites and printer:send for status and jobs. Imports need library:read and model:upload. Select Create token and copy it while visible."
+                    "Open Account settings → API tokens. Choose model:read, queue:read, filament:read, print:read and printer:read as needed. Add write scopes for editing, like:write for favourites and printer:send for status and jobs. Printer maintenance uses printer:read, and print:write to record it as done. Imports need library:read and model:upload. Select Create token and copy it while visible."
                 )
             },
             confirmButton = { TextButton({ help = false }) { Text("Done") } },

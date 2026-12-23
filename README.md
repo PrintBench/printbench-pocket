@@ -34,6 +34,7 @@ Pocket connects to your self-hosted [PrintBench](https://github.com/PrintBench/p
 - **Keep track of filament.** Add filaments manually or from the catalogue, record spool measurements and inspect stock changes.
 - **Log your prints.** Record results and notes, review print history and deduct material from a selected spool.
 - **Check printers and send files.** See every printer you own with its make and model, view the status of the connected ones and send them compatible files with the required permissions.
+- **Keep up with maintenance.** See how many tasks are due, read the steps, tools and supplies for each, and record them as done.
 - **Follow work from your Lock Screen.** Track a queue request, print or printer with an iPhone Live Activity or an Android notification.
 
 <p align="center">
@@ -67,6 +68,7 @@ If you are in the Debug workshop, choose **Demo → Set up my server** first.
 | Filaments     | `filament:read`, `filament:write` | Add manually or from the catalogue, edit or archive, manage spools and inspect stock changes                          |
 | Prints        | `print:read`, `print:write`       | View history, log a print from a model, edit results and notes. Select a spool when logging to deduct grams           |
 | Printers      | `printer:read`, `printer:send`    | List printers, check status and send compatible files from a model                                                    |
+| Maintenance   | `printer:read`, `print:write`     | See what upkeep each printer is due and how to do it, record a task as done, undo a record                            |
 
 Read scopes alone enable browsing. The printer status endpoint also requires `printer:send`. This grants permission to send jobs. Leave it off for a read-only token. Uploading defaults to keeping the printer stopped. Starting a print requires turning on **Start after upload** and confirming the destination.
 
@@ -101,6 +103,15 @@ Printers added in PrintBench without a connection are listed with their make and
 - Long-press a model card or open the model to queue it, add it to an existing collection, move it or delete it. Deletion requires confirmation and keeps the files on disk. Subsequent scans skip that model.
 - Moving requires a server that supports `POST /api/v1/models/{publicId}/move` and a running worker. Both libraries must be writable. Leave the path blank to preserve the existing folder. Older servers also omit creator and collection names from list responses. Open the model for full details.
 - Tap **Add filament** in Filaments and choose **Enter manually** or **From catalogue**. Search the bundled data on your server by brand, product, material or colour. Select a colour and review the suggested fields before saving. Add a spool from the saved filament to track stock. Open the saved filament’s **…** menu to edit its details.
+
+### Maintenance
+
+- The badge on Printers counts the tasks due across your printers. Open **Maintenance** at the top of that tab, or from a printer, to see them.
+- Open a task for its steps, warnings, tools and supplies. **Record as done** starts its count again. **Undo last record** takes back your own record, or anyone's if you are an admin.
+- PrintBench has schedules for Bambu Lab printers so far. Other printers are listed as having none.
+- Your server works out what is due. If it says no prints were logged on a printer in the last 30 days, tasks counted in spools or print hours may be due sooner than shown.
+- Maintenance needs a member account and a server that supports `GET /api/v1/maintenance`. Otherwise Pocket leaves it out.
+- Marking a task as not needed and choosing a printer's model remain on desktop. Pocket sends no maintenance notifications.
 
 ### Live Activities
 

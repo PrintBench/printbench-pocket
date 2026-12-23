@@ -197,6 +197,50 @@ final class WorkshopTests: XCTestCase {
   }
 
   @MainActor
+  func testMaintenanceIsNoticedRecordedAndUndone() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-PocketUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launchEnvironment["POCKET_INITIAL_TAB"] = "4"
+    app.launch()
+
+    XCTAssertTrue(app.staticTexts["2 tasks due on 1 printer"].waitForExistence(timeout: 8))
+    app.staticTexts["Maintenance"].tap()
+    let fans = app.staticTexts["Clean the fans"]
+    XCTAssertTrue(fans.waitForExistence(timeout: 5))
+    fans.tap()
+    let record = app.buttons["Record as done"]
+    XCTAssertTrue(record.waitForExistence(timeout: 5))
+    let undo = app.buttons["Undo last record"]
+    XCTAssertFalse(undo.exists)
+    record.tap()
+    XCTAssertTrue(undo.waitForExistence(timeout: 5))
+    app.navigationBars.buttons.firstMatch.tap()
+    XCTAssertTrue(app.staticTexts["Clean the X-axis carbon rods"].waitForExistence(timeout: 5))
+    XCTAssertFalse(fans.exists)
+
+    app.staticTexts["All tasks"].firstMatch.tap()
+    XCTAssertTrue(app.navigationBars["Bench P1S"].waitForExistence(timeout: 5))
+    for _ in 0..<4 where !fans.isHittable { app.swipeUp() }
+    XCTAssertFalse(app.staticTexts["Replace the hotend silicone sock"].exists)
+    fans.tap()
+    XCTAssertTrue(undo.waitForExistence(timeout: 5))
+    undo.tap()
+    let confirm = app.alerts.buttons["Undo"]
+    XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+    confirm.tap()
+    XCTAssertTrue(undo.waitForNonExistence(timeout: 5))
+
+    app.launch()
+    app.staticTexts["Voron 2.4"].tap()
+    let none = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "No schedule"))
+      .firstMatch
+    XCTAssertTrue(none.waitForExistence(timeout: 5))
+    none.tap()
+    XCTAssertTrue(app.staticTexts["No maintenance schedule"].waitForExistence(timeout: 5))
+  }
+
+  @MainActor
   private func choose(_ option: String, from picker: String, in app: XCUIApplication) {
     let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", picker + ",")).firstMatch
     for _ in 0..<4 where !row.isHittable { app.swipeUp() }

@@ -1,5 +1,7 @@
 {
-  "shared": [],
+  "shared": [
+    "See how many maintenance tasks your printers are due, with the steps, tools and supplies for each, and record them as done. Needs a PrintBench server with printer maintenance."
+  ],
   "ios": [],
   "android": []
 }

@@ -3,6 +3,8 @@ package com.owlmedia.printbench
 import android.content.Context
 import java.net.URI
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 import org.json.JSONArray
 
@@ -90,6 +92,8 @@ class Workshop(private val context: Context) : Api {
                 Triple("Voron 2.4", "Voron", "2.4 350"),
                 Triple("Mini+", "Prusa", "MINI+"),
                 Triple("Garage Ender", "Creality", "Ender 3 V3"),
+                Triple("Bench P1S", "Bambu Lab", "P1S"),
+                Triple("Travel A1 Mini", "Bambu Lab", "A1 Mini"),
             )
             .mapIndexed { i, (name, manufacturer, model) ->
                 val connected = i < 3
@@ -98,12 +102,84 @@ class Workshop(private val context: Context) : Api {
                     "name" to name,
                     "manufacturer" to manufacturer,
                     "model" to model,
-                    "kind" to if (connected) "network" else "reference",
+                    "kind" to if (connected) "network" else if (i == 4) "bambu" else "reference",
                     "acceptedExtensions" to
                         JSONArray(if (connected) listOf("gcode", "bgcode", "3mf") else emptyList<String>()),
                 )
             }
-    private val states = mutableMapOf("p0" to "Printing", "p1" to "Ready", "p2" to "Offline")
+    private val states = mutableMapOf("p0" to "Printing", "p1" to "Ready", "p2" to "Offline", "p4" to "Ready")
+
+    /** By printer, from the file both apps share, with its days turned into dates. */
+    private val upkeep by lazy {
+        val file = context.assets.open("maintenance.json").use { it.readBytes().decodeToString() }
+        Row(file).items("printers").associateBy { it.id }.onEach { (_, printer) ->
+            printer.put("since", date(-printer.getInt("since")))
+            printer.items("tasks").forEach { task ->
+                if (task.has("dueIn")) task.put("reason", dueReason(task.getInt("dueIn")))
+                task.optJSONObject("lastDone")?.let { it.put("at", date(-it.getInt("at"))) }
+            }
+        }
+    }
+    /** Unlike a server, the demo keeps what a record replaced so that it can go back. */
+    private val replaced = mutableMapOf<String, Pair<String, Row>>()
+
+    private fun dueReason(days: Int): String {
+        val day = LocalDate.parse(date(days))
+        return (if (days < 0) "Due since " else "Due ") +
+            day.format(DateTimeFormatter.ofPattern("d MMM", Locale.UK))
+    }
+
+    private fun maintenance() =
+        printers.map { printer ->
+            val row =
+                upkeep[printer.id]
+                    ?: row("since" to date(), "usageUnknown" to false, "tasks" to JSONArray())
+            listOf("id", "name", "manufacturer", "model").forEach { row.put(it, printer.get(it)) }
+            val wanted = row.items("tasks").filterNot { it.optBoolean("skipped") }
+            listOf("due", "soon").forEach { status ->
+                row.put(status, wanted.count { it.str("status") == status })
+            }
+            row
+        }
+
+    private fun changeTask(printer: String, id: String, change: (Row) -> Row) {
+        val tasks = upkeep.getValue(printer).getJSONArray("tasks")
+        val i = (0 until tasks.length()).first { tasks.getJSONObject(it).id == id }
+        tasks.put(i, change(tasks.getJSONObject(i)))
+    }
+
+    private fun recordMaintenance(body: Row): Row {
+        val printer = body.str("printerId")
+        body.words("taskIds").forEach { id ->
+            val record = UUID.randomUUID().toString()
+            changeTask(printer, id) { before ->
+                replaced[record] = printer to before
+                val task = Row(before.toString())
+                if (task.str("status") != "as-needed") task.put("status", "ok")
+                task.put(
+                    "reason",
+                    if (task.has("every")) dueReason(task.getInt("every"))
+                    else task.opt("reset") ?: Row.NULL,
+                )
+                task.put(
+                    "lastDone",
+                    row(
+                        "id" to record,
+                        "at" to date(),
+                        "userName" to "Alex Morgan",
+                        "canUndo" to true,
+                    ),
+                )
+            }
+        }
+        return maintenance().first { it.id == printer }
+    }
+
+    private fun undoMaintenance(record: String) {
+        val (printer, before) =
+            checkNotNull(replaced.remove(record)) { "That record is not there to remove." }
+        changeTask(printer, before.id) { before }
+    }
     private val catalogue =
         listOf(
             row(
@@ -284,6 +360,7 @@ class Workshop(private val context: Context) : Api {
             if (method == "GET")
                 when (area) {
                     "libraries" -> page(libraries)
+                    "maintenance" -> page(maintenance())
                     "collections" -> page(groups)
                     "imports" -> imports.getValue(id)
                     "models" ->
@@ -410,6 +487,8 @@ class Workshop(private val context: Context) : Api {
             }
         }
         when (area) {
+            "maintenance" ->
+                if (method == "POST") return recordMaintenance(body) else undoMaintenance(route)
             "imports" -> {
                 val uri = URI(body.str("url"))
                 require(

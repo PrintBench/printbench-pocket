@@ -29,6 +29,7 @@
 		ED84E2FF472FFD9E5CB3A2EB /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 663012A110287DA49AD97AF6 /* Assets.xcassets */; };
 		EFFE99CA6990504BBC25EBD6 /* PrintActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 392A6BB6622A12729FC3BE60 /* PrintActivity.swift */; };
 		F4C8B78376C4FEFDD8263409 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90555F558D13B621E5AF3BB2 /* Components.swift */; };
+		3C5E0A71D94B4F6286A1B7C2 /* Maintenance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D21F4B63A7C49E5B0D3E6A9 /* Maintenance.swift */; };
 		F78AAA09C87210153C4801A4 /* Printers.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEBD109A94D74CE019C279E7 /* Printers.swift */; };
 /* End PBXBuildFile section */
 
@@ -85,6 +86,7 @@
 		D2819023C05E231C4B3AA117 /* Pocket.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pocket.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D3A7274E18B43531F22B2866 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		D9B099BB33360D75B03AAE4A /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		8D21F4B63A7C49E5B0D3E6A9 /* Maintenance.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Maintenance.swift; sourceTree = "<group>"; };
 		DEBD109A94D74CE019C279E7 /* Printers.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Printers.swift; sourceTree = "<group>"; };
 		F64209DFCAD33263D29EA0C9 /* API.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = API.swift; sourceTree = "<group>"; };
 		F7C7162D19DF88C9004F2CDA /* Models.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
@@ -137,6 +139,7 @@
 				1345932506DF0E18E10F8990 /* Filaments.swift */,
 				D9B099BB33360D75B03AAE4A /* Info.plist */,
 				F7C7162D19DF88C9004F2CDA /* Models.swift */,
+				8D21F4B63A7C49E5B0D3E6A9 /* Maintenance.swift */,
 				DEBD109A94D74CE019C279E7 /* Printers.swift */,
 				030BD3697C11F9CDF1205EBC /* Prints.swift */,
 				079EEB453377C291647516A4 /* Queue.swift */,
@@ -334,6 +337,7 @@
 				F4C8B78376C4FEFDD8263409 /* Components.swift in Sources */,
 				1C16B1D4F60CF0C9CE24F03B /* Filaments.swift in Sources */,
 				CB5AD6CC9C59E78F4DA026EC /* Models.swift in Sources */,
+				3C5E0A71D94B4F6286A1B7C2 /* Maintenance.swift in Sources */,
 				F78AAA09C87210153C4801A4 /* Printers.swift in Sources */,
 				D3A57A72FC6394F3885D5481 /* Prints.swift in Sources */,
 				AC345340C04B9E849D4B0424 /* Queue.swift in Sources */,

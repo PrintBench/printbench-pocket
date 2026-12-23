@@ -6,6 +6,10 @@ import SwiftUI
   @Published var revision = 0
   private(set) var deletedPath: String?
   @Published var tracking: PrintActivity?
+  /// Nil until it is read, and for good where the server or this account has no maintenance.
+  @Published var maintenance: [PrinterMaintenance]?
+  @Published var maintenanceFailure: String?
+  var maintenanceRequest = UUID()
   init(_ api: API, _ account: Account) {
     self.api = api
     self.account = account
@@ -79,6 +83,7 @@ struct Dashboard: View {
       section("Filaments", "circle.hexagongrid", "filament:read", 2) { Filaments() }
       section("Prints", "clock.arrow.circlepath", "print:read", 3) { History() }
       section("Printers", "printer", "printer:read", 4) { Printers() }
+        .badge(bench.maintenanceDue)
     }.sheet(isPresented: $account) {
       NavigationStack {
         List {
@@ -122,6 +127,9 @@ struct Dashboard: View {
     }
     .task(id: MonitorKey(phase: phase, revision: bench.revision)) {
       if phase == .active { await bench.monitor() }
+    }
+    .task(id: MonitorKey(phase: phase, revision: bench.revision)) {
+      if phase == .active { await bench.loadMaintenance() }
     }
   }
   func section<Content: View>(

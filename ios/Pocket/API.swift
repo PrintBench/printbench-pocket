@@ -3,7 +3,12 @@ import Security
 
 struct Failure: LocalizedError {
   let message: String
-  init(_ message: String) { self.message = message }
+  /// The HTTP status, when the server answered with one.
+  let status: Int?
+  init(_ message: String, status: Int? = nil) {
+    self.message = message
+    self.status = status
+  }
   var errorDescription: String? { message }
 }
 
@@ -121,7 +126,7 @@ struct API {
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     }
     if method == "POST"
-      && (["queue", "prints", "imports"].contains(path) || path.hasSuffix("/move")
+      && (["queue", "prints", "imports", "maintenance/records"].contains(path) || path.hasSuffix("/move")
         || path.hasSuffix("/jobs"))
     {
       request.setValue(UUID().uuidString, forHTTPHeaderField: "Idempotency-Key")
@@ -146,16 +151,30 @@ struct API {
       }
       throw Failure(
         error?.detail ?? error?.title
-          ?? "PrintBench returned HTTP \(http.statusCode). Check the server address and permissions."
-      )
+          ?? "PrintBench returned HTTP \(http.statusCode). Check the server address and permissions.",
+        status: http.statusCode)
     }
     return data
   }
   func get<T: Decodable>(_ path: String, _ query: [String: String] = [:]) async throws -> T {
     let bytes = try await data(path, query: query)
+    return try decode(bytes)
+  }
+  func decode<T: Decodable>(_ bytes: Data) throws -> T {
     do { return try JSONDecoder().decode(T.self, from: bytes) } catch {
       throw Failure("Unexpected response. Check the server address and PrintBench API version.")
     }
+  }
+  /// Every page of a list that is short enough to hold whole.
+  func every<Item: Decodable>(_ path: String) async throws -> [Item] {
+    var items: [Item] = []
+    var cursor: String?
+    repeat {
+      let page: Page<Item> = try await get(path, cursor.map { ["cursor": $0] } ?? [:])
+      items += page.data
+      cursor = page.nextCursor
+    } while cursor != nil
+    return items
   }
 }
 

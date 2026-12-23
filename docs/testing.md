@@ -34,6 +34,7 @@ disposable instance with synthetic data and limited tokens.
 | Filament | Add one manually and one from the catalogue. Measure a spool and verify the history. Log a print and check the balance. Cancel a swipe deletion, then confirm it. Verify stock excludes the archived filament and print history remains. Repeat using the filament actions menu. |
 | Live Activity | Pin a request, lock the phone, refresh and stop. On a supported iPhone check the expanded Dynamic Island. Confirm no credentials appear. |
 | Printers | Check status only. Open a printer with no connection and check it explains why there is no status and offers no tracking. Check Send leaves it out. Connect to an older server and check its printers still show their status. Use Demo for sending and starting jobs. |
+| Maintenance | Check the badge on Printers matches the count in the notice. Open a due task, record it and check it leaves the due list. Undo it, cancelling first. Check a printer that is not a Bambu Lab says it has no schedule, and one with no recent prints says its count may be low. Use a token without `print:write` and check tasks can be read but not recorded. Use a viewer account, then an older server, and check maintenance is absent and Printers still works. |
 | Accessibility | Check large Dynamic Type, VoiceOver action names, a narrow screen and long labels. |
 
 For release candidates open Release on a clean simulator and confirm it goes
@@ -50,7 +51,8 @@ printer or release signing key is needed.
   rejection of redirects and bad credentials, and unique idempotency keys.
 - Debug tests exercise the synthetic workshop, creator filtering, queue
   cancellation and deletion, catalogue temperatures, spool history, print
-  deductions, read-only access and explicit printer confirmation.
+  deductions, maintenance records, read-only access and explicit printer
+  confirmation.
 - Release tests check that a clean install opens setup. The verification
   script checks both APKs for the expected presence or absence of the
   workshop class and eight gallery files. The welcome vase is shared artwork.

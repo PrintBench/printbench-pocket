@@ -40,6 +40,9 @@ val Row.id
 val Row.name
     get() = str("name")
 
+/** An answer from the server that was not a success. */
+class HttpFailure(val code: Int, message: String) : IllegalStateException(message)
+
 fun String.optional() = trim().ifEmpty { null }
 
 fun endpoint(address: String): HttpUrl {
@@ -72,6 +75,18 @@ interface Api {
     ): Row
 
     suspend fun image(id: String): ByteArray
+}
+
+/** Every page of a list that is short enough to hold whole. */
+suspend fun Api.every(path: String): List<Row> {
+    val rows = mutableListOf<Row>()
+    var cursor: String? = null
+    do {
+        val page = call(path, cursor?.let { mapOf("cursor" to it) } ?: emptyMap())
+        rows += page.items("data")
+        cursor = page.str("nextCursor").optional()
+    } while (cursor != null)
+    return rows
 }
 
 class Remote(override val server: String, private val token: String) : Api {
@@ -108,7 +123,7 @@ class Remote(override val server: String, private val token: String) : Api {
                     )
             if (
                 method == "POST" &&
-                    (path in listOf("queue", "prints", "imports") ||
+                    (path in listOf("queue", "prints", "imports", "maintenance/records") ||
                         path.endsWith("/move") ||
                         path.endsWith("/jobs"))
             ) {
@@ -135,7 +150,8 @@ class Remote(override val server: String, private val token: String) : Api {
                 val data = response.body?.bytes() ?: ByteArray(0)
                 if (!response.isSuccessful) {
                     val problem = runCatching { Row(data.decodeToString()) }.getOrNull()
-                    error(
+                    throw HttpFailure(
+                        response.code,
                         when {
                             response.code == 401 ->
                                 "Token rejected. Reconnect with a valid API token."
@@ -149,7 +165,7 @@ class Remote(override val server: String, private val token: String) : Api {
                                         "PrintBench returned HTTP ${response.code}.",
                                     ),
                                 )
-                        }
+                        },
                     )
                 }
                 data
@@ -160,7 +176,8 @@ class Remote(override val server: String, private val token: String) : Api {
 
     override suspend fun call(path: String, query: Query, method: String, body: Row?): Row {
         val data = bytes(path, query, method, body)
-        if (method != "GET" && path != "imports") return Row()
+        val answers = method == "GET" || path == "imports" || path == "maintenance/records"
+        if (!answers) return Row()
         return runCatching { Row(data.decodeToString()) }
             .getOrElse {
                 error("Unexpected response. Check the server address and PrintBench API version.")

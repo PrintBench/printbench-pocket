@@ -1,0 +1,308 @@
+{
+  "about": "Demo data for both apps, adapted from the Open 3D Printer Database (CC BY 4.0). Dates are days from today: `since` and `lastDone.at` ago, `dueIn` ahead. `every` is where the next due date goes once a task is done.",
+  "printers": [
+    {
+      "id": "p4",
+      "since": 90,
+      "usageUnknown": false,
+      "schedule": {
+        "publisher": "Bambu Lab",
+        "sourceUrl": "https://wiki.bambulab.com/en/p1/maintenance/p1p-maintenance",
+        "notes": [
+          "Bambu Lab publishes one guide for the whole P1 series, so this schedule is shared between its models."
+        ]
+      },
+      "tasks": [
+        {
+          "id": "fans-clean",
+          "name": "Clean the fans",
+          "status": "due",
+          "dueIn": -3,
+          "every": 7,
+          "lastDone": {
+            "id": "m0",
+            "at": 10,
+            "userName": "Sam",
+            "canUndo": false
+          },
+          "intervals": [
+            "Every week"
+          ],
+          "triggers": [],
+          "requires": [],
+          "power": "off",
+          "tools": [
+            "compressed air"
+          ],
+          "supplies": [],
+          "warnings": [],
+          "instructions": [
+            "Turn the printer off.",
+            "Hold the blades still and blow dust off them with compressed air.",
+            "Cover the hotend fan and the auxiliary fan, if fitted."
+          ],
+          "guideUrl": null,
+          "skipped": false
+        },
+        {
+          "id": "x-axis-rods-clean",
+          "name": "Clean the X-axis carbon rods",
+          "status": "due",
+          "dueIn": -1,
+          "every": 30,
+          "lastDone": {
+            "id": "m2",
+            "at": 31,
+            "userName": "Sam",
+            "canUndo": false
+          },
+          "intervals": [
+            "Every month"
+          ],
+          "triggers": [],
+          "requires": [],
+          "power": "off",
+          "tools": [],
+          "supplies": [
+            "isopropyl alcohol",
+            "lint-free cloth"
+          ],
+          "warnings": [
+            "Never lubricate the carbon rods. Grease adds resistance and wear."
+          ],
+          "instructions": [
+            "Dampen a lint-free cloth with isopropyl alcohol.",
+            "Wipe along the full length of both rods, moving the toolhead to reach the covered part.",
+            "Repeat until the cloth comes away clean."
+          ],
+          "guideUrl": null,
+          "skipped": false
+        },
+        {
+          "id": "filament-cutter-check",
+          "name": "Check the filament cutter blade",
+          "status": "soon",
+          "reason": "2.6 of 3 spools",
+          "reset": "0 of 3 spools",
+          "lastDone": null,
+          "intervals": [
+            "Every 3–5 spools of ordinary filament",
+            "Every 1–2 spools of abrasive filament"
+          ],
+          "triggers": [
+            "Filament is not cut cleanly, or unloads and retractions keep failing"
+          ],
+          "requires": [],
+          "power": "off",
+          "tools": [
+            "hex key"
+          ],
+          "supplies": [
+            "filament cutter blade"
+          ],
+          "warnings": [],
+          "instructions": [
+            "Check the blade for dullness or chips.",
+            "Fit a new blade if it is dull or damaged."
+          ],
+          "guideUrl": "https://wiki.bambulab.com/en/x1/maintenance/replace-cutter",
+          "skipped": false
+        },
+        {
+          "id": "z-axis-lead-screws-lubricate",
+          "name": "Clean and grease the Z-axis lead screws",
+          "status": "ok",
+          "dueIn": 41,
+          "every": 91,
+          "lastDone": {
+            "id": "m1",
+            "at": 50,
+            "userName": "Sam",
+            "canUndo": false
+          },
+          "intervals": [
+            "Every 3 months"
+          ],
+          "triggers": [],
+          "requires": [],
+          "power": "both",
+          "tools": [],
+          "supplies": [
+            "lubricating grease",
+            "lint-free cloth"
+          ],
+          "warnings": [],
+          "instructions": [
+            "Wipe dust and plastic off all three lead screws.",
+            "Home the bed and apply a thin coat of grease.",
+            "Lower the bed, coat the rest of the screws, then home again.",
+            "Run the bed up and down a few times to spread the grease.",
+            "Wipe away excess that collects near the lead screw nuts."
+          ],
+          "guideUrl": "https://wiki.bambulab.com/en/general/lead-screws-lubrication",
+          "skipped": false
+        },
+        {
+          "id": "chamber-camera-clean",
+          "name": "Clean the chamber camera lens",
+          "status": "ok",
+          "reason": null,
+          "reset": null,
+          "lastDone": null,
+          "intervals": [
+            "Every week when printing ABS or ASA"
+          ],
+          "triggers": [
+            "The video is blurred or the lens is visibly dirty"
+          ],
+          "requires": [
+            "chamber camera"
+          ],
+          "power": "off",
+          "tools": [],
+          "supplies": [
+            "isopropyl alcohol",
+            "microfibre cloth",
+            "cotton swab"
+          ],
+          "warnings": [],
+          "instructions": [
+            "Dampen a microfibre cloth or cotton swab with isopropyl alcohol.",
+            "Gently wipe the lens."
+          ],
+          "guideUrl": null,
+          "skipped": false
+        },
+        {
+          "id": "nozzle-clean",
+          "name": "Clean the nozzle",
+          "status": "as-needed",
+          "reason": null,
+          "reset": null,
+          "lastDone": null,
+          "intervals": [],
+          "triggers": [
+            "The outside of the nozzle is dirty",
+            "Under-extrusion while printing",
+            "Clean regularly when printing carbon fibre filaments; no interval is given"
+          ],
+          "requires": [],
+          "power": "on",
+          "tools": [
+            "heat-resistant gloves",
+            "tweezers"
+          ],
+          "supplies": [
+            "lint-free cloth"
+          ],
+          "warnings": [
+            "The nozzle and heater block are hot enough to burn. Wear heat-resistant gloves."
+          ],
+          "instructions": [
+            "Remove the extruder front cover and the silicone sock.",
+            "Heat the nozzle to 200 °C.",
+            "Wearing heat-resistant gloves, wipe the nozzle with tissue or cloth, or pick residue off with tweezers.",
+            "Do a cold pull to clear residue inside the nozzle."
+          ],
+          "guideUrl": null,
+          "skipped": false
+        },
+        {
+          "id": "silicone-sock-replace",
+          "name": "Replace the hotend silicone sock",
+          "status": "as-needed",
+          "reason": null,
+          "reset": null,
+          "lastDone": null,
+          "skipped": true,
+          "intervals": [],
+          "triggers": [
+            "The sock is worn or torn, or no longer stays on the hotend"
+          ],
+          "requires": [],
+          "power": "off",
+          "tools": [],
+          "supplies": [
+            "silicone sock"
+          ],
+          "warnings": [],
+          "instructions": [
+            "Let the hotend cool to room temperature.",
+            "Pull off the old sock and check it for damage.",
+            "Fit a new sock and make sure it sits securely."
+          ],
+          "guideUrl": null
+        }
+      ]
+    },
+    {
+      "id": "p5",
+      "since": 12,
+      "usageUnknown": true,
+      "schedule": {
+        "publisher": "Bambu Lab",
+        "sourceUrl": "https://wiki.bambulab.com/en/a1-mini/maintenance/period-maintenance",
+        "notes": []
+      },
+      "tasks": [
+        {
+          "id": "x-axis-lubricate",
+          "name": "Clean and oil the X-axis linear rail",
+          "status": "ok",
+          "dueIn": 18,
+          "every": 30,
+          "lastDone": null,
+          "intervals": [
+            "Every month"
+          ],
+          "triggers": [],
+          "requires": [],
+          "power": "off",
+          "tools": [
+            "tweezers"
+          ],
+          "supplies": [
+            "lubricating oil",
+            "lint-free cloth"
+          ],
+          "warnings": [
+            "Do not put grease on the X axis."
+          ],
+          "instructions": [
+            "Remove lumps and strands of filament with tweezers, then wipe off dust and stains.",
+            "Apply oil to the rail.",
+            "Slide the toolhead back and forth to spread the oil along the whole rail."
+          ],
+          "guideUrl": null,
+          "skipped": false
+        },
+        {
+          "id": "belts-tension",
+          "name": "Re-tension the X and Y belts",
+          "status": "as-needed",
+          "reason": null,
+          "reset": null,
+          "lastDone": null,
+          "intervals": [],
+          "triggers": [
+            "The printer reports a loose belt",
+            "The belt is clearly worn and affects print quality. Replace it"
+          ],
+          "requires": [],
+          "power": "off",
+          "tools": [
+            "hex key"
+          ],
+          "supplies": [],
+          "warnings": [],
+          "instructions": [
+            "X: loosen the screw behind the toolhead, slide the toolhead along the rail, then tighten.",
+            "Y: remove the rear cover, loosen the tensioning screw, push the tensioner along the axis 2-3 times, then tighten."
+          ],
+          "guideUrl": null,
+          "skipped": false
+        }
+      ]
+    }
+  ]
+}
