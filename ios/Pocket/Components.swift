@@ -42,6 +42,8 @@ struct Feed<Item: Decodable & Identifiable, Content: View>: View {
   @EnvironmentObject var bench: Bench
   let path: String
   var query: [String: String] = [:]
+  /// Runs alongside a pull to refresh, for anything shown next to the list.
+  var refreshed: (() async -> Void)?
   @ViewBuilder let content: ([Item]) -> Content
   @State private var items: [Item] = []
   @State private var cursor: String?
@@ -69,7 +71,10 @@ struct Feed<Item: Decodable & Identifiable, Content: View>: View {
       } else if let cursor {
         Button("Load more") { Task { await load(cursor) } }
       }
-    }.refreshable { await load(nil) }
+    }.refreshable {
+      await load(nil)
+      await refreshed?()
+    }
       .task(id: bench.revision) { await load(nil) }
   }
   @MainActor func load(_ next: String?) async {
@@ -125,10 +130,18 @@ struct Detail<Value: Decodable, Content: View>: View {
 }
 
 struct Badge: View {
-  let text: String
-  var color: Color = .bench
+  private let label: String
+  private let color: Color
+  init(text: String, color: Color = .bench) {
+    self.init(label: text.replacingOccurrences(of: "_", with: " ").capitalized, color: color)
+  }
+  /// Shows the label exactly as given.
+  init(label: String, color: Color = .bench) {
+    self.label = label
+    self.color = color
+  }
   var body: some View {
-    Text(text.replacingOccurrences(of: "_", with: " ").capitalized).font(.caption.bold())
+    Text(label).font(.caption.bold())
       .foregroundStyle(color).padding(.horizontal, 9).padding(.vertical, 4).background(
         color.opacity(0.12), in: Capsule())
   }

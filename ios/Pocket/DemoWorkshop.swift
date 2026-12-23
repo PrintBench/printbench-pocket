@@ -31,12 +31,15 @@
       i, name in
       ["id": "p\(i)", "name": name, "acceptedExtensions": ["gcode", "bgcode", "3mf"]]
     }
+    private var nextRequest = 7
     private var states = ["p0": "Printing", "p1": "Ready", "p2": "Offline"]
 
     private static func date(_ days: Int = 0) -> String {
-      let today = ProcessInfo.processInfo.arguments.contains("-PocketUITest")
-        ? Date(timeIntervalSince1970: 1_768_435_200) : Date.now
-      return today.addingTimeInterval(Double(days) * 86400).ISO8601Format()
+      Date.workshopNow.addingTimeInterval(Double(days) * 86400).ISO8601Format()
+    }
+    private static func reference(_ number: Int) -> String { String(format: "PB-%03d", number) }
+    private static func assigned(_ id: String?, _ printers: [Row]) -> Row? {
+      printers.first { $0["id"] as? String == id }.map { ["id": $0["id"]!, "name": $0["name"]!] }
     }
     init() {
       let library = [
@@ -95,15 +98,17 @@
           ["id": "initial", "amount": weight - 1000, "reason": "Stock check", "at": Self.date(-2)]
         ]
       }
-      for (i, status) in ["printing", "requested", "requested", "requested", "done", "cancelled"]
+      for (i, status) in ["printing", "requested", "requested", "reprint", "done", "cancelled"]
         .enumerated()
       {
-        requests.append([
-          "id": "q\(i)", "title": library[i].1, "modelPublicId": library[i].0,
-          "quantity": i == 1 ? 4 : 1, "priority": i == 1 ? "high" : "normal", "status": status,
+        var request: Row = [
+          "id": "q\(i)", "reference": Self.reference(i + 1), "title": library[i].1,
+          "modelPublicId": library[i].0, "quantity": i == 1 ? 4 : 1, "priority": i == 1 ? "high" : "normal", "status": status,
           "requestedBy": i == 2 ? "Sam" : "Alex", "material": i % 2 == 0 ? "PLA" : "PETG",
-          "dueAt": Self.date(i + 1),
-        ])
+          "dueAt": Self.date(i == 3 ? -1 : i + 1),
+        ]
+        if i == 0 || i == 3 { request["printer"] = Self.assigned(i == 0 ? "p0" : "p1", printers) }
+        requests.append(request)
       }
       for (i, status) in ["in_progress", "success", "partial", "failed", "success"].enumerated() {
         prints.append([
@@ -247,12 +252,20 @@
             return words.joined(separator: " ").localizedCaseInsensitiveContains(query["q"] ?? "")
           })
       case "me": if route == "likes" { return list(models.filter { $0["liked"] as? Bool == true }) }
+      case "queue" where id == "stats": return queueStats()
+      case "queue" where id == "requesters":
+        let names = Set(requests.compactMap { $0["requestedBy"] as? String }).sorted()
+        return list(names.map { ["id": $0, "name": $0] })
+      case "queue" where id == "printers": return list(printers)
       case "queue", "prints":
         let rows = area == "queue" ? requests : prints
         if !id.isEmpty { return linked(try one(rows)) }
         let statuses = query["status"]?.components(separatedBy: ",")
         return list(
-          rows.filter { statuses?.contains($0["status"] as? String ?? "") ?? true }.map(linked))
+          rows.filter { row in
+            (statuses?.contains(row["status"] as? String ?? "") ?? true)
+              && (query["due"].map { $0 == due(row) } ?? true)
+          }.map(linked))
       case "filaments":
         if route == "spools" { return list(spools.filter { $0["filamentId"] as? String == id }) }
         return list(
@@ -274,6 +287,24 @@
       throw Failure("This screen is unavailable in the demo.")
     }
 
+    private func due(_ request: Row) -> String? {
+      guard !RequestItem.closed.contains(request["status"] as? String ?? ""),
+        let date = (request["dueAt"] as? String).flatMap(Date.init(timestamp:))
+      else { return nil }
+      let now = Date.workshopNow
+      if date < now { return "overdue" }
+      return date <= now.addingTimeInterval(3 * 86400) ? "soon" : nil
+    }
+    private func queueStats() -> Row {
+      let statuses = requests.compactMap { $0["status"] as? String }
+      return [
+        "open": statuses.filter { !RequestItem.closed.contains($0) }.count,
+        "printing": statuses.filter { $0 == "printing" }.count,
+        "overdue": requests.filter { due($0) == "overdue" }.count,
+        "dueSoon": requests.filter { due($0) == "soon" }.count,
+      ]
+    }
+
     private func record(_ id: String, weight: Double, reason: String) throws {
       guard let i = spools.firstIndex(where: { $0["id"] as? String == id }),
         let old = spools[i]["remaining"] as? Double
@@ -291,7 +322,7 @@
       throws
     {
       let key = UUID().uuidString
-      func save(_ rows: inout [Row], defaults: Row = [:]) throws {
+      func save(_ rows: inout [Row], defaults: Row = [:], body: Row) throws {
         if method == "POST" {
           var row = defaults.merging(body) { _, new in new }
           row["id"] = key
@@ -341,12 +372,20 @@
         }
       case "queue":
         let old = requests.first { $0["id"] as? String == id }
-        try save(&requests, defaults: ["status": "requested"])
-        if body["status"] as? String == "done", old?["status"] as? String != "done",
-          let modelID = old?["modelPublicId"] as? String
+        var body = body
+        if let printer = body.removeValue(forKey: "printerId") {
+          body["printer"] = Self.assigned(printer as? String, printers) ?? NSNull()
+        }
+        try save(
+          &requests,
+          defaults: ["status": "requested", "reference": Self.reference(nextRequest)], body: body)
+        if method == "POST" { nextRequest += 1 }
+        let results = ["done": "success", "failed": "failed"]
+        if let status = body["status"] as? String, status != old?["status"] as? String,
+          let result = results[status], let modelID = old?["modelPublicId"] as? String
         {
           prints.insert(
-            ["id": key, "modelPublicId": modelID, "status": "success", "createdAt": Self.date()],
+            ["id": key, "modelPublicId": modelID, "status": result, "createdAt": Self.date()],
             at: 0)
         }
       case "prints":
@@ -359,13 +398,14 @@
           info["filamentUsed"] = grams
           try record(sid, weight: max(0, current - grams), reason: "Print logged")
         }
-        try save(&prints, defaults: info)
+        try save(&prints, defaults: info, body: body)
       case "filaments":
         if route == "spools", let weight = body["nominalWeight"] as? Double {
           try save(
-            &spools, defaults: ["filamentId": id, "remaining": weight, "lowStock": weight < 150])
+            &spools, defaults: ["filamentId": id, "remaining": weight, "lowStock": weight < 150],
+            body: body)
         } else {
-          try save(&filaments)
+          try save(&filaments, body: body)
         }
       case "spools":
         guard let weight = body["remaining"] as? Double else { throw Failure("Enter a weight.") }

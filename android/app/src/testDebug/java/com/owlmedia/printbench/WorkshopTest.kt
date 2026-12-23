@@ -52,6 +52,30 @@ class WorkshopTest {
     }
 
     @Test
+    fun failingRequestLogsAFailedPrintAndStaysOpen() = runBlocking {
+        val before = api.queueSupport().stats
+        api.call("queue/q0", method = "PATCH", body = row("status" to "failed"))
+        assertEquals("failed", api.call("prints").items("data").first().str("status"))
+        val after = api.queueSupport().stats
+        assertEquals(before.getInt("open"), after.getInt("open"))
+        assertEquals(before.getInt("printing") - 1, after.getInt("printing"))
+    }
+
+    @Test
+    fun dueDatesAreReadAndSentAsADayHere() {
+        val zone = java.util.TimeZone.getDefault()
+        try {
+            for (id in listOf("America/Los_Angeles", "Pacific/Auckland")) {
+                java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(id))
+                val day = java.time.LocalDate.of(2026, 8, 14)
+                assertEquals(day, row("dueAt" to day.endOfDay()).dueDate())
+            }
+        } finally {
+            java.util.TimeZone.setDefault(zone)
+        }
+    }
+
+    @Test
     fun measurementAndDeductionSurviveArchiving() = runBlocking {
         val pla = api.call("filament-catalog").items("data").first()
         assertEquals("215", pla.suggestion("Print"))

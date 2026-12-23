@@ -162,6 +162,30 @@ class ScreenTest {
     }
 
     @Test
+    fun requestCanBeAssignedToAPrinterAndMarkedFailed() {
+        tap("Queue")
+        ui.onNodeWithText("PB-003").assertIsDisplayed()
+        tap("Ribbed planter")
+        ui.onNodeWithText("Not assigned").performScrollTo().performClick()
+        tap("Voron 2.4")
+        ui.onNodeWithText("Pending").performScrollTo().performClick()
+        tap("Failed")
+        ui.onNodeWithText("Save request").performScrollTo().performClick()
+        ui.onNodeWithText("Failed").assertIsDisplayed()
+        ui.onAllNodes(hasText("Voron 2.4", substring = true)).assertCountEquals(2)
+    }
+
+    @Test
+    fun countsAboveTheQueueFilterIt() {
+        tap("Queue")
+        ui.onNodeWithContentDescription("Overdue: 1").performClick()
+        ui.onNodeWithText("Trefoil knot").assertIsDisplayed()
+        ui.onNodeWithText("Ribbed planter").assertDoesNotExist()
+        tap("Open")
+        ui.onNodeWithText("Ribbed planter").assertIsDisplayed()
+    }
+
+    @Test
     fun replacingTheSelectedModelUpdatesTheSuggestedTitle() {
         tap("Queue")
         ui.onNodeWithContentDescription("New request").performClick()

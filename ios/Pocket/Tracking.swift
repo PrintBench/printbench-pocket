@@ -23,7 +23,7 @@ enum Tracking {
     switch target.source {
     case .queue:
       let item: RequestItem = try await api.get(path)
-      return (item.status.capitalized, ["done", "cancelled"].contains(item.status))
+      return (RequestItem.label(item.status), RequestItem.closed.contains(item.status))
     case .prints:
       let run: Run = try await api.get(path)
       return (

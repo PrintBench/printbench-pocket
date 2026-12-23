@@ -77,4 +77,42 @@ class AccessTest {
         ui.onNodeWithText("Standalone request").assertIsDisplayed()
     }
 
+    /** A server from before references, printers and the failed status rejects all of them. */
+    private class EarlierServer(private val workshop: Api) : Api by workshop {
+        override suspend fun call(path: String, query: Query, method: String, body: Row?): Row {
+            val unknown = listOf("failed", "reprint")
+            check(query["status"].orEmpty().split(",").none { it in unknown }) { "Invalid status" }
+            check(query["due"] == null && body?.has("printerId") != true) { "Unknown field" }
+            check(path != "queue/requesters" && path != "queue/printers") { "Not found" }
+            if (path == "queue/stats") return row("waiting" to 2, "printing" to 1)
+            return workshop.call(path, query, method, body)
+        }
+    }
+
+    @Test
+    fun queueStillWorksOnAnEarlierServer() {
+        ui.setContent {
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            val session = remember {
+                val api = EarlierServer(Workshop(context))
+                val me = row(
+                    "user" to row("name" to "Sample"),
+                    "token" to row("scopes" to JSONArray(listOf("queue:read", "queue:write"))),
+                )
+                Bench(api, me, scope, Tracker(context, api)) {}
+            }
+            MaterialTheme { session.Dashboard() }
+        }
+        ui.onNodeWithText("Queue").performClick()
+        ui.onNodeWithText("Overdue").assertDoesNotExist()
+        ui.onNodeWithText("Planetary gear").performClick()
+        ui.onNodeWithText("Not assigned").assertDoesNotExist()
+        ui.onNodeWithText("Pending").performScrollTo().performClick()
+        ui.onNodeWithText("Re-print").assertDoesNotExist()
+        ui.onNodeWithText("Printed").performClick()
+        ui.onNodeWithText("Save request").performScrollTo().performClick()
+        ui.onNodeWithText("Closed").performClick()
+        ui.onNodeWithText("Planetary gear").assertIsDisplayed()
+    }
 }

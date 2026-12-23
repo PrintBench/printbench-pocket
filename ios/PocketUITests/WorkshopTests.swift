@@ -144,4 +144,44 @@ final class WorkshopTests: XCTestCase {
     XCTAssertEqual(title.value as? String, "Ribbed planter")
   }
 
+  @MainActor
+  func testAssignPrinterAndMarkFailed() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-PocketUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launchEnvironment["POCKET_INITIAL_TAB"] = "1"
+    app.launch()
+
+    let overdue = app.buttons["queue-stat-Overdue"]
+    XCTAssertTrue(overdue.waitForExistence(timeout: 8))
+    XCTAssertEqual(overdue.label, "Overdue, 1")
+    overdue.tap()
+    XCTAssertTrue(app.staticTexts["Trefoil knot"].waitForExistence(timeout: 5))
+    XCTAssertFalse(app.staticTexts["Planetary gear"].exists)
+    app.buttons["queue-stat-Open"].tap()
+
+    let request = app.staticTexts["Planetary gear"]
+    XCTAssertTrue(request.waitForExistence(timeout: 5))
+    request.tap()
+    choose("Voron 2.4", from: "Printer", in: app)
+    choose("Failed", from: "Status", in: app)
+    let save = app.buttons["Save request"]
+    for _ in 0..<4 where !save.isHittable { app.swipeUp() }
+    save.tap()
+
+    XCTAssertTrue(request.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Failed"].waitForExistence(timeout: 5))
+    let assigned = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "PETG", "Voron 2.4")
+    XCTAssertTrue(app.staticTexts.matching(assigned).firstMatch.exists)
+  }
+
+  @MainActor
+  private func choose(_ option: String, from picker: String, in app: XCUIApplication) {
+    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", picker + ",")).firstMatch
+    for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+    row.tap()
+    let choice = app.buttons[option]
+    XCTAssertTrue(choice.waitForExistence(timeout: 5))
+    choice.tap()
+  }
 }

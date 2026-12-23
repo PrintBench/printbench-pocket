@@ -44,9 +44,34 @@ class Workshop(private val context: Context) : Api {
     override val server = "Demo workshop"
 
     private fun date(offset: Int = 0): String {
-        val today = System.getProperty("pocket.demoDate")?.let { LocalDate.parse(it) } ?: LocalDate.now()
-        return today.plusDays(offset.toLong()).toString()
+        System.getProperty("pocket.demoDate")?.let { fixed -> today = { LocalDate.parse(fixed) } }
+        return today().plusDays(offset.toLong()).toString()
     }
+
+    private fun reference(number: Int) = "PB-" + "$number".padStart(3, '0')
+
+    private var nextRequest = 7
+
+    private fun assigned(id: String) =
+        printers.find { it.id == id }?.let { row("id" to it.id, "name" to it.name) }
+
+    private fun due(request: Row): String? {
+        val day = request.dueDate()
+        return when {
+            day == null || finished("queue", request.str("status")) -> null
+            day < today() -> "overdue"
+            day <= today().plusDays(3) -> "soon"
+            else -> null
+        }
+    }
+
+    private fun queueStats() =
+        row(
+            "open" to queue.count { !finished("queue", it.str("status")) },
+            "printing" to queue.count { it.str("status") == "printing" },
+            "overdue" to queue.count { due(it) == "overdue" },
+            "dueSoon" to queue.count { due(it) == "soon" },
+        )
 
     private fun named(names: List<String>) = names.map { row("id" to it, "name" to it) }
 
@@ -202,11 +227,12 @@ class Workshop(private val context: Context) : Api {
                     )
                 )
         }
-        listOf("printing", "requested", "requested", "requested", "done", "cancelled")
+        listOf("printing", "requested", "requested", "reprint", "done", "cancelled")
             .forEachIndexed { i, status ->
                 queue +=
                     row(
                         "id" to "q$i",
+                        "reference" to reference(i + 1),
                         "title" to models[i].name,
                         "modelPublicId" to models[i].id,
                         "quantity" to if (i == 1) 4 else 1,
@@ -214,7 +240,8 @@ class Workshop(private val context: Context) : Api {
                         "status" to status,
                         "requestedBy" to if (i == 2) "Sam" else "Alex",
                         "material" to if (i % 2 == 0) "PLA" else "PETG",
-                        "dueAt" to date(i + 1),
+                        "dueAt" to date(if (i == 3) -1 else i + 1),
+                        "printer" to if (i == 0 || i == 3) assigned(if (i == 0) "p0" else "p1") else null,
                     )
             }
         listOf("in_progress", "success", "partial", "failed", "success").forEachIndexed { i, status
@@ -277,10 +304,26 @@ class Workshop(private val context: Context) : Api {
                         )
                     "queue",
                     "prints" -> {
+                        if (area == "queue")
+                            when (id) {
+                                "stats" -> return queueStats()
+                                "requesters" ->
+                                    return page(
+                                        named(
+                                            queue
+                                                .map { it.str("requestedBy") }
+                                                .filter { it.isNotBlank() }
+                                                .distinct()
+                                                .sorted()
+                                        )
+                                    )
+                                "printers" -> return page(printers)
+                            }
                         val statuses = query["status"]?.split(",")
                         val rows =
                             (if (area == "queue") queue else prints)
                                 .filter { statuses == null || it.str("status") in statuses }
+                                .filter { query["due"] == null || due(it) == query["due"] }
                                 .map { entry ->
                                     entry.put(
                                         "model",
@@ -420,22 +463,27 @@ class Workshop(private val context: Context) : Api {
             }
             "queue" -> {
                 val old = queue.find { it.id == id }
+                val status = body.str("status")
+                val result = mapOf("done" to "success", "failed" to "failed")[status]
                 if (
-                    body.str("status") == "done" &&
-                        old.str("status") != "done" &&
+                    result != null &&
+                        old.str("status") != status &&
                         old.str("modelPublicId").isNotBlank()
                 ) {
                     prints.add(
                         0,
                         row(
                             "id" to key,
-                            "status" to "success",
+                            "status" to result,
                             "createdAt" to date(),
                             "modelPublicId" to old.str("modelPublicId"),
                         ),
                     )
                 }
-                save(queue, row("status" to "requested"))
+                if (body.has("printerId"))
+                    body.put("printer", assigned(body.str("printerId")) ?: Row.NULL)
+                val number = if (method == "POST") nextRequest++ else 0
+                save(queue, row("status" to "requested", "reference" to reference(number)))
             }
             "prints" -> {
                 val data = row("createdAt" to date())
