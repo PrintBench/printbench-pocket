@@ -1,11 +1,5 @@
 {
-  "shared": [
-    "See how many queue requests are open, overdue, due soon and printing, and tap a count to filter the list.",
-    "Queue requests show their reference, who asked and when they are needed.",
-    "Assign a request to a printer, and mark it Failed or Re-print.",
-    "Set the date a request is needed, pick from people who have asked before, and link a model to an existing request.",
-    "See the make and model of each printer, including printers with no connection to PrintBench."
-  ],
+  "shared": [],
   "ios": [],
   "android": []
 }
