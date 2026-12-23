@@ -572,13 +572,19 @@ fun Bench.PrintEditor(run: Row? = null, model: Row? = null): Unit = Screen {
     }
 }
 
+private val Row.make
+    get() = listOf(str("manufacturer"), str("model")).filter { it.isNotBlank() }.joinToString(" ")
+
 @Composable
 fun Bench.Printers() = Screen {
     Feed("printers") { p ->
         LinkRow({ open(p.name) { Printer(p) } }) {
             Bar {
                 Icon(Icons.Outlined.Print, null, tint = bench)
-                Text(p.name)
+                Column {
+                    Text(p.name)
+                    Caption(p.make)
+                }
             }
         }
     }
@@ -587,8 +593,16 @@ fun Bench.Printers() = Screen {
 @Composable
 private fun Bench.Printer(p: Row) = Screen {
     val path = "printers/${p.id}/status"
+    val accepted = p.words("acceptedExtensions")
     Form {
-        if (can("printer:send")) {
+        if (p.make.isNotEmpty()) Section { Info("Model", p.make) }
+        // Servers before printer models send no kind, and every printer there has a connection.
+        if (p.str("kind") == "reference")
+            Caption(
+                "PrintBench has no connection to this printer, so there is no status to show. " +
+                    "You can still give it queue requests and log prints on it."
+            )
+        else if (can("printer:send")) {
             var reading by remember { mutableStateOf<Row?>(null) }
             var checked by state()
             var failure by state()
@@ -620,9 +634,8 @@ private fun Bench.Printer(p: Row) = Screen {
             }
             Track(path, p.name)
         } else Caption("Printer status requires printer:send access.")
-        Section("Accepted files") {
-            Text(p.words("acceptedExtensions").joinToString(" · ").uppercase())
-        }
+        if (accepted.isNotEmpty())
+            Section("Accepted files") { Text(accepted.joinToString(" · ").uppercase()) }
     }
 }
 
@@ -636,7 +649,12 @@ fun Bench.SendFile(file: Row) = Screen {
             Switch(start, { start = it })
         }
     }
-    Feed("printers") { p ->
+    // A printer that takes no files at all is not a destination.
+    Feed(
+        "printers",
+        empty = "None of your printers can be sent files",
+        keep = { it.words("acceptedExtensions").isNotEmpty() },
+    ) { p ->
         Action(p.name, file.str("extension").lowercase() in p.words("acceptedExtensions")) {
             val confirmedStart = start
             confirmation =

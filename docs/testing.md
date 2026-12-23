@@ -33,7 +33,7 @@ disposable instance with synthetic data and limited tokens.
 | Queue | Check the title sits above Open/Closed. Tap each count and check the list matches. Assign a printer, mark a request Failed and check it stays under Open. Connect to an older server and check the counts, printer and Failed status are absent. Swipe on each list, cancel and verify the request stays. Confirm deletion and verify it disappears. Delete a tracked request from its editor and verify its Live Activity ends. |
 | Filament | Add one manually and one from the catalogue. Measure a spool and verify the history. Log a print and check the balance. Cancel a swipe deletion, then confirm it. Verify stock excludes the archived filament and print history remains. Repeat using the filament actions menu. |
 | Live Activity | Pin a request, lock the phone, refresh and stop. On a supported iPhone check the expanded Dynamic Island. Confirm no credentials appear. |
-| Printers | Check status only. Use Demo for sending and starting jobs. |
+| Printers | Check status only. Open a printer with no connection and check it explains why there is no status and offers no tracking. Check Send leaves it out. Connect to an older server and check its printers still show their status. Use Demo for sending and starting jobs. |
 | Accessibility | Check large Dynamic Type, VoiceOver action names, a narrow screen and long labels. |
 
 For release candidates open Release on a clean simulator and confirm it goes

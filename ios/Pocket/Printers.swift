@@ -2,7 +2,12 @@ import SwiftUI
 
 struct Printer: Decodable, Identifiable {
   let id, name: String
+  /// Missing from servers before printer models, where every printer has a connection.
+  let manufacturer, model, kind: String?
   let acceptedExtensions: [String]
+  var make: String { [manufacturer, model].compactMap { $0 }.joined(separator: " ") }
+  /// Listed only so work can be recorded against it; there is nothing to ask or send.
+  var isReference: Bool { kind == "reference" }
 }
 struct Probe: Decodable {
   let online: Bool
@@ -17,7 +22,16 @@ struct Printers: View {
         NavigationLink {
           PrinterScreen(printer: printer)
         } label: {
-          Label(printer.name, systemImage: "printer")
+          Label {
+            VStack(alignment: .leading, spacing: 2) {
+              Text(printer.name)
+              if !printer.make.isEmpty {
+                Text(printer.make).font(.subheadline).foregroundStyle(.secondary)
+              }
+            }
+          } icon: {
+            Image(systemName: "printer")
+          }
         }
       }
     }
@@ -32,7 +46,12 @@ struct PrinterScreen: View {
   @State private var error: String?
   var body: some View {
     List {
-      if bench.can("printer:send") {
+      if !printer.make.isEmpty { LabeledContent("Model", value: printer.make) }
+      if printer.isReference {
+        Text(
+          "PrintBench has no connection to this printer, so there is no status to show. You can still give it queue requests and log prints on it."
+        ).foregroundStyle(.secondary)
+      } else if bench.can("printer:send") {
         Section("Printer status") {
           if let probe {
             Badge(text: probe.label, color: probe.online ? .green : .orange)
@@ -47,20 +66,23 @@ struct PrinterScreen: View {
       } else {
         Text("Printer status requires printer:send access.")
       }
-      Section("Accepted files") {
-        Text(printer.acceptedExtensions.joined(separator: " · ").uppercased())
+      if !printer.acceptedExtensions.isEmpty {
+        Section("Accepted files") {
+          Text(printer.acceptedExtensions.joined(separator: " · ").uppercased())
+        }
       }
     }.pocketTitle(printer.name).refreshable { await refresh() }
       .task(id: phase) {
-        guard phase == .active, bench.can("printer:send") else { return }
-        while !Task.isCancelled {
+        guard phase == .active else { return }
+        while canAsk && !Task.isCancelled {
           await refresh()
           do { try await Task.sleep(for: .seconds(20)) } catch { return }
         }
       }
   }
+  private var canAsk: Bool { bench.can("printer:send") && !printer.isReference }
   func refresh() async {
-    guard bench.can("printer:send") else { return }
+    guard canAsk else { return }
     do {
       probe = try await bench.api.get("printers/" + printer.id + "/status")
       checked = Date()
@@ -83,7 +105,13 @@ struct SendFile: View {
         Toggle("Start after upload", isOn: $start)
       }
       Section("Send to") {
-        ForEach(printers) { printer in
+        let ready = printers.filter { !$0.acceptedExtensions.isEmpty }
+        if ready.isEmpty {
+          Text(
+            "None of your printers can be sent files."
+          ).foregroundStyle(.secondary)
+        }
+        ForEach(ready) { printer in
           Button(printer.name) { selected = printer }.disabled(
             !printer.acceptedExtensions.contains(file.suffix.lowercased()))
         }

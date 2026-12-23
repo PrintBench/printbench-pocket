@@ -27,9 +27,16 @@
     private var filaments: [Row] = []
     private var spools: [Row] = []
     private var changes: [String: [Row]] = [:]
-    private let printers: [Row] = ["Studio MK4S", "Voron 2.4", "Mini+"].enumerated().map {
-      i, name in
-      ["id": "p\(i)", "name": name, "acceptedExtensions": ["gcode", "bgcode", "3mf"]]
+    private let printers: [Row] = [
+      ("Studio MK4S", "Prusa", "MK4S"), ("Voron 2.4", "Voron", "2.4 350"),
+      ("Mini+", "Prusa", "MINI+"), ("Garage Ender", "Creality", "Ender 3 V3"),
+    ].enumerated().map { i, printer in
+      let connected = i < 3
+      return [
+        "id": "p\(i)", "name": printer.0, "manufacturer": printer.1, "model": printer.2,
+        "kind": connected ? "network" : "reference",
+        "acceptedExtensions": connected ? ["gcode", "bgcode", "3mf"] : [String](),
+      ]
     }
     private var nextRequest = 7
     private var states = ["p0": "Printing", "p1": "Ready", "p2": "Offline"]

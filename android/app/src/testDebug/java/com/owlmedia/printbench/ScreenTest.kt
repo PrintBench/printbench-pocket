@@ -149,6 +149,22 @@ class ScreenTest {
     }
 
     @Test
+    fun printerWithNoConnectionIsListedButNeverAskedOrSentAFile() {
+        tap("Printers")
+        ui.onNodeWithText("Creality Ender 3 V3").assertExists()
+        tap("Garage Ender")
+        ui.onNodeWithText("PrintBench has no connection", substring = true).assertIsDisplayed()
+        listOf("PRINTER STATUS", "ACCEPTED FILES", "Start tracking").forEach {
+            ui.onNodeWithText(it).assertDoesNotExist()
+        }
+        tap("Models")
+        tap("Helix vase")
+        ui.onNodeWithText("vase.gcode").performScrollTo().performClick()
+        ui.onNodeWithText("Voron 2.4").assertExists()
+        ui.onNodeWithText("Garage Ender").assertDoesNotExist()
+    }
+
+    @Test
     fun newQueueRequestKeepsItsSelectedModel() {
         tap("Queue")
         ui.onNodeWithContentDescription("New request").performClick()
