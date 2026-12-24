@@ -160,7 +160,7 @@ class Remote(override val server: String, private val token: String) : Api {
 
     override suspend fun call(path: String, query: Query, method: String, body: Row?): Row {
         val data = bytes(path, query, method, body)
-        if (method != "GET" && path != "imports") return Row()
+        if (method != "GET" && path !in listOf("imports", "filaments")) return Row()
         return runCatching { Row(data.decodeToString()) }
             .getOrElse {
                 error("Unexpected response. Check the server address and PrintBench API version.")

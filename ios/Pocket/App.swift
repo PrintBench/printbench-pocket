@@ -12,10 +12,14 @@ import SwiftUI
     tracking = Tracking.current(demo: api.isDemo)
   }
   func can(_ scope: String) -> Bool { account.token.scopes.contains(scope) }
-  func write(_ path: String, _ body: [String: Any]? = nil, method: String = "POST") async throws {
-    _ = try await api.data(path, method: method, body: body)
+  @discardableResult
+  func write(_ path: String, _ body: [String: Any]? = nil, method: String = "POST") async throws
+    -> Data
+  {
+    let data = try await api.data(path, method: method, body: body)
     deletedPath = method == "DELETE" ? path : nil
     revision += 1
+    return data
   }
 }
 

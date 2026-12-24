@@ -274,7 +274,7 @@ HOW TO SIGN IN
 THINGS TO TRY
 • Models: search, open a model, tap a creator or collection, and long-press a card to add it to the queue.
 • Queue: open a request and change its status. Swipe left to delete (it asks you to confirm first).
-• Filaments: tap + to add one by hand or from the catalogue, then add a spool.
+• Filaments: tap + to add one by hand or from the catalogue, along with the spools you have.
 • Prints: log a print and pick a spool. The grams come off that spool's balance.
 • Printers: the test server has no printers connected, so this tab shows its empty state.
 • Live Activity: open an open queue request and tap Start Live Activity, then lock the phone. The status appears on the Lock Screen and in the Dynamic Island. Tap the refresh arrow to update it.
