@@ -136,6 +136,20 @@ class ScreenTest {
     }
 
     @Test
+    fun filamentWithoutSpoolsSaysSoInsteadOfZeroGrams() {
+        fun field(label: String) = ui.onNode(hasSetTextAction() and hasText(label))
+        tap("Filaments")
+        tap("Add filament")
+        tap("Enter manually")
+        field("Name").performTextInput("Unopened")
+        field("Material (PLA, PETG…)").performTextInput("PLA")
+        ui.onNodeWithContentDescription("Fewer spools").performScrollTo().performClick()
+        ui.onNodeWithText("Save filament").performScrollTo().performClick()
+        ui.onNodeWithText("PLA · No spools").assertIsDisplayed()
+        ui.onNodeWithText("0 g").assertDoesNotExist()
+    }
+
+    @Test
     fun setupRejectsInsecureServerBeforeTokenEntry() {
         tap("Demo")
         tap("Set up my server")
