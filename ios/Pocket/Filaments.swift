@@ -6,6 +6,13 @@ struct Filament: Identifiable, Decodable {
   let remaining: Double
   let spoolCount: Int
   var color: Color { .filament(colorHex) }
+  var stock: String {
+    switch spoolCount {
+    case 0: "No spools"
+    case 1: "1 spool"
+    default: "\(spoolCount) spools"
+    }
+  }
 }
 struct Spool: Identifiable, Decodable {
   let id: String
@@ -34,15 +41,14 @@ struct Filaments: View {
             VStack(alignment: .leading, spacing: 6) {
               Text(item.name).font(.headline)
               Text(
-                [
-                  item.brand, item.material,
-                  item.spoolCount == 1 ? "1 spool" : "\(item.spoolCount) spools",
-                ].compactMap { $0 }.joined(
-                  separator: " · ")
+                [item.brand, item.material, item.stock].compactMap { $0 }.joined(separator: " · ")
               ).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Text("\(item.remaining.formatted()) g").font(.subheadline.monospacedDigit())
+            // "0 g" would read as an empty spool rather than none at all.
+            if item.spoolCount > 0 {
+              Text("\(item.remaining.formatted()) g").font(.subheadline.monospacedDigit())
+            }
           }.padding(.vertical, 6)
         }.swipeToDelete(.filament(item), pending: $pending, permitted: bench.can("filament:write"))
       }
@@ -141,6 +147,7 @@ struct FilamentEditor: View {
   let onSave: (() -> Void)?
   @State var nozzle: Int?
   @State var bed: Int?
+  @State private var stock = NewStock()
   init(
     item: Filament? = nil, product: CatalogueProduct? = nil, swatch: CatalogueProduct.Swatch? = nil,
     onSave: (() -> Void)? = nil
@@ -179,6 +186,7 @@ struct FilamentEditor: View {
           }
         }
       }
+      if item == nil { StockFields(stock: $stock) }
       Action("Save filament") {
         var body: [String: Any] = [
           "name": name.clean, "brand": brand.nullable, "material": material.clean,
@@ -190,12 +198,85 @@ struct FilamentEditor: View {
           body["nozzleTempC"] = nozzle
           body["bedTempC"] = bed
         }
-        try await bench.write(
-          item.map { "filaments/" + $0.id } ?? "filaments", body,
-          method: item == nil ? "POST" : "PATCH")
+        if let id = item?.id ?? stock.filamentID {
+          try await bench.write("filaments/" + id, body, method: "PATCH")
+        } else {
+          struct Created: Decodable { let id: String }
+          let data = try await bench.write("filaments", body)
+          stock.filamentID = try JSONDecoder().decode(Created.self, from: data).id
+        }
+        if let id = stock.filamentID { try await addSpools(to: id) }
         if let onSave { onSave() } else { dismiss() }
-      }.disabled(name.clean.isEmpty || material.clean.isEmpty)
+      }.disabled(
+        name.clean.isEmpty || material.clean.isEmpty || (item == nil && !stock.isValid))
     }.pocketTitle(item == nil ? "New filament" : "Edit filament")
+  }
+  private func addSpools(to id: String) async throws {
+    while stock.saved < stock.count {
+      do {
+        try await bench.write("filaments/" + id + "/spools", stock.body(stock.saved))
+      } catch {
+        throw Failure(
+          "The filament is saved, but spool \(stock.saved + 1) of \(stock.count) wasn’t added. Save again to add the rest. \(error.localizedDescription)"
+        )
+      }
+      stock.saved += 1
+    }
+  }
+}
+
+/// The spools to add with a new filament. The API saves each one separately, so
+/// this remembers what succeeded and a retry never adds anything twice.
+struct NewStock {
+  static let limit = 20
+  static let weights = 0.0...100_000
+  var filamentID: String?
+  var saved = 0
+  var count = 1
+  var full: Double? = 1000
+  /// Grams left on each spool. Nil means full.
+  var remaining = [Double?](repeating: nil, count: limit)
+  var place = ""
+  static func valid(full: Double?, remaining: Double?) -> Bool {
+    guard let full, full > 0, weights.contains(full) else { return false }
+    return remaining.map(weights.contains) ?? true
+  }
+  var isValid: Bool {
+    (saved..<max(saved, count)).allSatisfy { Self.valid(full: full, remaining: remaining[$0]) }
+  }
+  func body(_ index: Int) -> [String: Any] {
+    var body: [String: Any] = ["location": place.nullable]
+    body["nominalWeight"] = full
+    body["remaining"] = remaining[index] ?? full
+    return body
+  }
+}
+
+private struct StockFields: View {
+  @Binding var stock: NewStock
+  var body: some View {
+    Section {
+      Stepper("Spools · \(stock.count)", value: $stock.count, in: stock.saved...NewStock.limit)
+      if stock.count > 0 {
+        LabeledContent("Full spool (g)") {
+          TextField("Required", value: $stock.full, format: .number)
+            .multilineTextAlignment(.trailing).keyboardType(.decimalPad)
+        }
+        ForEach(0..<stock.count, id: \.self) { index in
+          LabeledContent("Left on spool \(index + 1) (g)") {
+            TextField(
+              stock.full?.formatted() ?? "Full", value: $stock.remaining[index], format: .number
+            )
+            .multilineTextAlignment(.trailing).keyboardType(.decimalPad)
+          }.disabled(index < stock.saved)
+        }
+        TextField("Location", text: $stock.place)
+      }
+    } header: {
+      Text("Stock")
+    } footer: {
+      if stock.count > 0 { Text("Leave the amount left blank for a full spool.") }
+    }
   }
 }
 
@@ -206,6 +287,7 @@ struct NewSpool: View {
   @State var label = ""
   @State var place = ""
   @State var grams: Double? = 1000
+  @State var remaining: Double?
   var body: some View {
     Form {
       TextField("Spool label", text: $label)
@@ -213,13 +295,24 @@ struct NewSpool: View {
       Section("Full spool weight in grams") {
         TextField("Grams", value: $grams, format: .number).keyboardType(.decimalPad)
       }
+      Section {
+        TextField(grams?.formatted() ?? "Full", value: $remaining, format: .number)
+          .keyboardType(.decimalPad).accessibilityLabel("Grams left on the spool")
+      } header: {
+        Text("Grams left on the spool")
+      } footer: {
+        Text("Leave blank for a full spool.")
+      }
       Action("Add spool") {
         guard let grams else { return }
         try await bench.write(
           "filaments/" + item.id + "/spools",
-          ["label": label.nullable, "location": place.nullable, "nominalWeight": grams])
+          [
+            "label": label.nullable, "location": place.nullable, "nominalWeight": grams,
+            "remaining": remaining ?? grams,
+          ])
         dismiss()
-      }.disabled((grams ?? 0) <= 0)
+      }.disabled(!NewStock.valid(full: grams, remaining: remaining))
     }.pocketTitle("New spool")
   }
 }

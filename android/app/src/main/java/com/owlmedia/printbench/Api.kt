@@ -176,7 +176,7 @@ class Remote(override val server: String, private val token: String) : Api {
 
     override suspend fun call(path: String, query: Query, method: String, body: Row?): Row {
         val data = bytes(path, query, method, body)
-        val answers = method == "GET" || path == "imports" || path == "maintenance/records"
+        val answers = method == "GET" || path == "imports" || path == "filaments" || path == "maintenance/records"
         if (!answers) return Row()
         return runCatching { Row(data.decodeToString()) }
             .getOrElse {

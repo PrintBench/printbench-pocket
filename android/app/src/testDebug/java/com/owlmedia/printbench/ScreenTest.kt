@@ -111,6 +111,45 @@ class ScreenTest {
     }
 
     @Test
+    fun filamentCanBeAddedWithItsSpools() {
+        fun field(label: String) = ui.onNode(hasSetTextAction() and hasText(label))
+        tap("Filaments")
+        tap("Add filament")
+        tap("From catalogue")
+        tap("Galaxy Black")
+        ui.onNodeWithContentDescription("More spools").performScrollTo().performClick()
+        field("Grams left on spool 2").performScrollTo().performTextInput("lots")
+        ui.onNodeWithText("Save filament").performScrollTo().assertIsNotEnabled()
+        field("Grams left on spool 2").performScrollTo().performTextReplacement("250.5")
+        field("Location").performScrollTo().performTextInput("Shelf A")
+        ui.onNodeWithText("Save filament").performScrollTo().performClick()
+        ui.onNodeWithText("Prusament · PLA · 2 spools").assertIsDisplayed()
+        ui.onNodeWithText("1250.5 g").assertIsDisplayed()
+        tap("Prusament Galaxy PLA Galaxy Black")
+        ui.onNodeWithText("1000 of 1000 g").assertIsDisplayed()
+        ui.onNodeWithText("250.5 of 1000 g").assertIsDisplayed()
+        ui.onAllNodesWithText("Shelf A").assertCountEquals(2)
+        ui.onNodeWithContentDescription("Add spool").performClick()
+        field("Grams left on the spool").performTextInput("80")
+        ui.onNodeWithText("Add spool").performClick()
+        ui.onNodeWithText("80 of 1000 g").assertIsDisplayed()
+    }
+
+    @Test
+    fun filamentWithoutSpoolsSaysSoInsteadOfZeroGrams() {
+        fun field(label: String) = ui.onNode(hasSetTextAction() and hasText(label))
+        tap("Filaments")
+        tap("Add filament")
+        tap("Enter manually")
+        field("Name").performTextInput("Unopened")
+        field("Material (PLA, PETG…)").performTextInput("PLA")
+        ui.onNodeWithContentDescription("Fewer spools").performScrollTo().performClick()
+        ui.onNodeWithText("Save filament").performScrollTo().performClick()
+        ui.onNodeWithText("PLA · No spools").assertIsDisplayed()
+        ui.onNodeWithText("0 g").assertDoesNotExist()
+    }
+
+    @Test
     fun setupRejectsInsecureServerBeforeTokenEntry() {
         tap("Demo")
         tap("Set up my server")

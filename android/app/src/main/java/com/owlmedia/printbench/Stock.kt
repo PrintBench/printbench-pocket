@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
@@ -76,22 +77,27 @@ fun Bench.Filaments() {
                                 .padding(2.dp)
                                 .border(11.dp, f.tint, CircleShape)
                         )
+                        val count = f.optInt("spoolCount")
                         Column(
                             Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Heading(f.name)
-                            val count = f.optInt("spoolCount")
                             Caption(
                                 listOfNotNull(
                                         f.str("brand").optional(),
                                         f.str("material"),
-                                        if (count == 1) "1 spool" else "$count spools",
+                                        when (count) {
+                                            0 -> "No spools"
+                                            1 -> "1 spool"
+                                            else -> "$count spools"
+                                        },
                                     )
                                     .joinToString(" · ")
                             )
                         }
-                        Text(f.grams(), fontSize = 15.sp)
+                        // "0 g" would read as an empty spool rather than none at all.
+                        if (count > 0) Text(f.grams(), fontSize = 15.sp)
                     }
                 }
             }
@@ -150,24 +156,36 @@ private fun Bench.Inventory(f: Row) {
     }
 }
 
+private const val SPOOL_LIMIT = 20
+
+private fun String.isWeight(min: Double = 0.0) =
+    toDoubleOrNull()?.let { it.isFinite() && it >= min && it <= 100_000 } == true
+
+/** A blank amount left means a full spool. */
+private fun validStock(full: String, left: String) =
+    full.isWeight(0.01) && (left.isBlank() || left.isWeight())
+
+private fun spoolData(full: String, left: String, location: String) =
+    row(
+        "location" to location.optional(),
+        "nominalWeight" to full.toDouble(),
+        "remaining" to left.ifBlank { full }.toDouble(),
+    )
+
 @Composable
 private fun Bench.NewSpool(path: String) = Screen {
     var label by state()
     var location by state()
     var grams by state("1000")
+    var left by state()
     Form {
         Field("Spool label", label) { label = it }
         Field("Location", location) { location = it }
         Field("Full spool weight in grams", grams, number = true) { grams = it }
-        Action("Add spool", grams.toDoubleOrNull()?.let { it.isFinite() && it > 0 } == true) {
-            save(
-                path,
-                row(
-                    "label" to label.optional(),
-                    "location" to location.optional(),
-                    "nominalWeight" to grams.toDouble(),
-                ),
-            )
+        Field("Grams left on the spool", left, number = true) { left = it }
+        Caption("Leave the amount left blank for a full spool.")
+        Action("Add spool", validStock(grams, left)) {
+            save(path, spoolData(grams, left, location).put("label", label.optional()))
         }
     }
 }
@@ -254,6 +272,14 @@ private fun Bench.FilamentEditor(f: Row? = null, product: Row? = null, swatch: R
         var hex by state(f.str("colorHex", swatch.str("colorHex")))
         var nozzle by state(product?.suggestion("Print").orEmpty())
         var bed by state(product?.suggestion("Bed").orEmpty())
+        var count by rememberSaveable { mutableIntStateOf(if (f == null) 1 else 0) }
+        var full by state("1000")
+        var left by rememberSaveable { mutableStateOf(List(SPOOL_LIMIT) { "" }) }
+        var location by state()
+        // The API saves the filament and each spool separately. Remember what
+        // succeeded so that a retry never adds anything twice.
+        var created by state()
+        var saved by rememberSaveable { mutableIntStateOf(0) }
         Form {
             Section("Filament") {
                 Field("Name", name) { name = it }
@@ -267,11 +293,39 @@ private fun Bench.FilamentEditor(f: Row? = null, product: Row? = null, swatch: R
                     Field("Nozzle (°C)", nozzle, number = true) { nozzle = it }
                     Field("Bed (°C)", bed, number = true) { bed = it }
                 }
+            if (f == null)
+                Section("Stock") {
+                    Bar {
+                        Text("Spools · $count", Modifier.weight(1f))
+                        IconButton({ count-- }, enabled = count > saved) {
+                            Icon(Icons.Outlined.Remove, "Fewer spools")
+                        }
+                        IconButton({ count++ }, enabled = count < SPOOL_LIMIT) {
+                            Icon(Icons.Outlined.Add, "More spools")
+                        }
+                    }
+                    if (count > 0) {
+                        Field("Full spool weight in grams", full, number = true) { full = it }
+                        repeat(count) { i ->
+                            Field(
+                                "Grams left on spool ${i + 1}",
+                                left[i],
+                                enabled = i >= saved,
+                                number = true,
+                            ) { value ->
+                                left = left.mapIndexed { at, old -> if (at == i) value else old }
+                            }
+                        }
+                        Caption("Leave the amount left blank for a full spool.")
+                        Field("Location", location) { location = it }
+                    }
+                }
             Action(
                 "Save filament",
                 name.isNotBlank() &&
                     material.isNotBlank() &&
-                    listOf(nozzle, bed).all { it.isBlank() || it.toIntOrNull() != null },
+                    listOf(nozzle, bed).all { it.isBlank() || it.toIntOrNull() != null } &&
+                    (saved until count).all { validStock(full, left[it]) },
             ) {
                 val data =
                     row(
@@ -286,8 +340,27 @@ private fun Bench.FilamentEditor(f: Row? = null, product: Row? = null, swatch: R
                         .put("colorName", swatch.name)
                         .put("nozzleTempC", nozzle.toIntOrNull())
                         .put("bedTempC", bed.toIntOrNull())
-                if (f == null) save("filaments", data, levels = if (swatch == null) 1 else 2)
-                else save("filaments/${f.id}", data, "PATCH", 2)
+                if (f != null) save("filaments/${f.id}", data, "PATCH", 2)
+                else
+                    launch {
+                        if (created.isEmpty()) created = write("filaments", data).getString("id")
+                        else write("filaments/$created", data, "PATCH")
+                        while (saved < count) {
+                            try {
+                                write(
+                                    "filaments/$created/spools",
+                                    spoolData(full, left[saved], location),
+                                )
+                            } catch (e: Exception) {
+                                currentCoroutineContext().ensureActive()
+                                error(
+                                    "The filament is saved, but spool ${saved + 1} of $count wasn’t added. Save again to add the rest. ${e.message.orEmpty()}"
+                                )
+                            }
+                            saved++
+                        }
+                        repeat(if (swatch == null) 1 else 2) { back() }
+                    }
             }
         }
     }

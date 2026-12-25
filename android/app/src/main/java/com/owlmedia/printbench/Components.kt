@@ -321,11 +321,12 @@ class Bench(
         }
     }
 
-    suspend fun write(path: String, body: Row? = null, method: String = "POST") {
-        api.call(path, method = method, body = body)
+    suspend fun write(path: String, body: Row? = null, method: String = "POST"): Row {
+        val result = api.call(path, method = method, body = body)
         deletedPath = path.takeIf { method == "DELETE" }
         revision++
         if (method == "DELETE" && tracker.target?.path == path) tracker.stop()
+        return result
     }
 
     fun save(path: String, body: Row?, method: String = "POST", levels: Int = 1) = launch {
