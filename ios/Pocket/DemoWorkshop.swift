@@ -172,7 +172,7 @@
         try write(
           parts[0], id, parts.last!, method, body,
           collection: parts.count == 4 && parts[2] == "collections")
-        result = [:]
+        result = method == "POST" && path == "filaments" ? filaments[0] : [:]
       }
       return try JSONSerialization.data(withJSONObject: result)
     }
@@ -407,7 +407,8 @@
         }
         try save(&prints, defaults: info, body: body)
       case "filaments":
-        if route == "spools", let weight = body["nominalWeight"] as? Double {
+        if route == "spools", let full = body["nominalWeight"] as? Double {
+          let weight = body["remaining"] as? Double ?? full
           try save(
             &spools, defaults: ["filamentId": id, "remaining": weight, "lowStock": weight < 150],
             body: body)

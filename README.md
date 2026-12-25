@@ -100,7 +100,7 @@ Printers added in PrintBench without a connection are listed with their make and
 - Tap **+** in Models to import a Printables, MakerWorld or Thingiverse model page. Connect MakerWorld or Thingiverse in Account settings first. Choose a writable library and keep the sheet open to see the result. The server continues the import if you leave. The demo simulates a new model without fetching the URL.
 - Long-press a model card or open the model to queue it, add it to an existing collection, move it or delete it. Deletion requires confirmation and keeps the files on disk. Subsequent scans skip that model.
 - Moving requires a server that supports `POST /api/v1/models/{publicId}/move` and a running worker. Both libraries must be writable. Leave the path blank to preserve the existing folder. Older servers also omit creator and collection names from list responses. Open the model for full details.
-- Tap **Add filament** in Filaments and choose **Enter manually** or **From catalogue**. Search the bundled data on your server by brand, product, material or colour. Select a colour and review the suggested fields before saving. Add a spool from the saved filament to track stock. Open the saved filament’s **…** menu to edit its details.
+- Tap **Add filament** in Filaments and choose **Enter manually** or **From catalogue**. Search the bundled data on your server by brand, product, material or colour. Select a colour and review the suggested fields before saving. Under **Stock**, set how many spools you have and how much is left on each, or choose 0 to add spools later. Open the saved filament’s **…** menu to edit its details.
 
 ### Live Activities
 

@@ -32,6 +32,18 @@ class ApiTest {
     }
 
     @Test
+    fun addingAFilamentReturnsItsIdForTheSpools() {
+        MockWebServer().use { server ->
+            val api = Remote(server.url("/").toString(), "sample")
+            server.enqueue(MockResponse().setResponseCode(201).setBody("""{"id":"f1"}"""))
+            val added = runBlocking {
+                api.call("filaments", method = "POST", body = row("name" to "Sample"))
+            }
+            assertEquals("f1", added.id)
+        }
+    }
+
+    @Test
     fun bearerIsNeverRedirectedAndWritesHaveUniqueKeys() {
         MockWebServer().use { server ->
             val secret = UUID.randomUUID().toString()

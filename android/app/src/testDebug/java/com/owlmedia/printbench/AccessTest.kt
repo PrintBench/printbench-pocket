@@ -95,6 +95,58 @@ class AccessTest {
         }
     }
 
+    /** Loses the connection once, while the second spool is being added. */
+    private class DroppedSpool(private val workshop: Api) : Api by workshop {
+        val writes = mutableListOf<String>()
+
+        override suspend fun call(path: String, query: Query, method: String, body: Row?): Row {
+            if (method != "GET") writes += "$method ${path.substringAfterLast('/')}"
+            check(writes.size != 3 || method == "GET") { "Connection lost." }
+            return workshop.call(path, query, method, body)
+        }
+    }
+
+    @Test
+    fun retryingAfterASpoolFailsAddsOnlyWhatIsMissing() {
+        lateinit var api: DroppedSpool
+        ui.setContent {
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            val session = remember {
+                api = DroppedSpool(Workshop(context))
+                val me = row(
+                    "user" to row("name" to "Sample"),
+                    "token" to
+                        row("scopes" to JSONArray(listOf("filament:read", "filament:write"))),
+                )
+                Bench(api, me, scope, Tracker(context, api)) {}
+            }
+            MaterialTheme { session.Dashboard() }
+        }
+        fun field(label: String) = ui.onNode(hasSetTextAction() and hasText(label))
+        ui.onNodeWithText("Filaments").performClick()
+        ui.onNodeWithText("Add filament").performClick()
+        ui.onNodeWithText("Enter manually").performClick()
+        field("Name").performTextInput("Test filament")
+        field("Material (PLA, PETG…)").performTextInput("PLA")
+        repeat(2) {
+            ui.onNodeWithContentDescription("More spools").performScrollTo().performClick()
+        }
+        ui.onNodeWithText("Save filament").performScrollTo().performClick()
+        ui.onNodeWithText("spool 2 of 3 wasn’t added", substring = true).assertIsDisplayed()
+        ui.onNodeWithText("OK").performClick()
+        ui.onNode(hasText("Grams left on spool 1") and isNotEnabled()).assertExists()
+        ui.onNodeWithText("Save filament").performScrollTo().performClick()
+        ui.onNodeWithText("PLA · 3 spools").assertIsDisplayed()
+        ui.onAllNodesWithText("Test filament").assertCountEquals(1)
+        org.junit.Assert.assertEquals(
+            listOf("POST filaments") + List(2) { "POST spools" },
+            api.writes.take(3),
+        )
+        org.junit.Assert.assertTrue(api.writes[3].startsWith("PATCH "))
+        org.junit.Assert.assertEquals(List(2) { "POST spools" }, api.writes.drop(4))
+    }
+
     @Test
     fun printersOnAnEarlierServerStillShowTheirStatus() {
         ui.setContent {

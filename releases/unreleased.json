@@ -1,5 +1,7 @@
 {
-  "shared": [],
+  "shared": [
+    "Say how many spools you have, and how much is left on each, when you add a filament."
+  ],
   "ios": [],
   "android": []
 }

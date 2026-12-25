@@ -512,12 +512,15 @@ class Workshop(private val context: Context) : Api {
             }
             "filaments" ->
                 if (route == "spools") {
-                    val grams = body.getDouble("nominalWeight")
+                    val grams = body.optDouble("remaining", body.getDouble("nominalWeight"))
                     save(
                         spools,
                         row("filamentId" to id, "remaining" to grams, "lowStock" to (grams < 150)),
                     )
-                } else save(filaments)
+                } else {
+                    save(filaments)
+                    if (method == "POST") return filaments.first()
+                }
             "spools" -> record(id, body.getDouble("remaining"), "Measured")
             "printers" -> {
                 check(states[id] != "Offline") { "This demo printer is offline." }

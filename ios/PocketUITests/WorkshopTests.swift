@@ -145,6 +145,50 @@ final class WorkshopTests: XCTestCase {
   }
 
   @MainActor
+  func testAddFilamentWithItsSpools() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-PocketUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launchEnvironment["POCKET_INITIAL_TAB"] = "2"
+    app.launch()
+
+    func reach(_ element: XCUIElement) {
+      for _ in 0..<5 where !element.isHittable { app.swipeUp() }
+      XCTAssertTrue(element.isHittable, "Cannot reach \(element)")
+    }
+    let addFilament = app.buttons["Add filament"]
+    XCTAssertTrue(addFilament.waitForExistence(timeout: 8))
+    addFilament.tap()
+    app.buttons["From catalogue"].tap()
+    let swatch = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Galaxy Black"))
+      .firstMatch
+    XCTAssertTrue(swatch.waitForExistence(timeout: 8))
+    swatch.tap()
+
+    let more = app.steppers.firstMatch.buttons["Increment"]
+    XCTAssertTrue(app.textFields["Name"].waitForExistence(timeout: 5))
+    reach(more)
+    more.tap()
+    let left = app.textFields["Left on spool 2 (g)"]
+    reach(left)
+    let form = XCTAttachment(screenshot: app.screenshot())
+    form.name = "new-filament-stock"
+    form.lifetime = .keepAlways
+    add(form)
+    left.tap()
+    left.typeText("250")
+    let save = app.buttons["Save filament"]
+    reach(save)
+    save.tap()
+
+    let summary = NSPredicate(format: "label CONTAINS %@", "2 spools")
+    XCTAssertTrue(app.staticTexts.matching(summary).firstMatch.waitForExistence(timeout: 8))
+    app.staticTexts["Prusament Galaxy PLA Galaxy Black"].firstMatch.tap()
+    XCTAssertTrue(app.staticTexts["250 of 1,000 g"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["1,000 of 1,000 g"].exists)
+  }
+
+  @MainActor
   func testAssignPrinterAndMarkFailed() {
     continueAfterFailure = false
     let app = XCUIApplication()
