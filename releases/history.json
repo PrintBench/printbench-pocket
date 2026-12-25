@@ -34,5 +34,18 @@
       "ios": [],
       "android": []
     }
+  },
+  {
+    "version": "1.3.0",
+    "build": 4,
+    "changes": {
+      "shared": [
+        "Say how many spools you have, and how much is left on each, when you add a filament.",
+        "Filaments without a spool now say “No spools” instead of showing 0 g.",
+        "See how many maintenance tasks your printers are due, with the steps, tools and supplies for each, and record them as done. Needs a PrintBench server with printer maintenance."
+      ],
+      "ios": [],
+      "android": []
+    }
   }
 ]
