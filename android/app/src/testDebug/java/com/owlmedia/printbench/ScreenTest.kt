@@ -204,6 +204,40 @@ class ScreenTest {
     }
 
     @Test
+    fun maintenanceIsNoticedRecordedAndUndone() {
+        ui.onNodeWithContentDescription("2 maintenance tasks due", useUnmergedTree = true)
+            .assertExists()
+        tap("Printers")
+        ui.onNodeWithText("2 tasks due on 1 printer").assertIsDisplayed()
+        tap("Maintenance")
+        ui.onNodeWithText("No prints logged on this printer", substring = true).assertExists()
+        ui.onNodeWithText("Studio MK4S").assertExists()
+        tap("Clean the fans")
+        ui.onNodeWithText("Undo last record").assertDoesNotExist()
+        ui.onNodeWithText("Record as done").performClick()
+        ui.onNodeWithText("Alex Morgan", substring = true).assertExists()
+        back()
+        ui.onNodeWithText("Clean the fans").assertDoesNotExist()
+        ui.onAllNodesWithText("All tasks").onFirst().performScrollTo().performClick()
+        ui.onNodeWithText("Clean the fans").performScrollTo().performClick()
+        ui.onNodeWithText("Undo last record").performClick()
+        tap("Cancel")
+        ui.onNodeWithText("Undo last record").performClick()
+        tap("Undo")
+        ui.onNodeWithText("Undo last record").assertDoesNotExist()
+        ui.onNodeWithContentDescription("2 maintenance tasks due", useUnmergedTree = true)
+            .assertExists()
+        // The skipped task is neither listed nor counted.
+        back()
+        ui.onNodeWithText("Replace the hotend silicone sock").assertDoesNotExist()
+        back()
+        back()
+        tap("Voron 2.4")
+        ui.onNodeWithText("No schedule").performClick()
+        ui.onNodeWithText("No maintenance schedule").assertIsDisplayed()
+    }
+
+    @Test
     fun newQueueRequestKeepsItsSelectedModel() {
         tap("Queue")
         ui.onNodeWithContentDescription("New request").performClick()

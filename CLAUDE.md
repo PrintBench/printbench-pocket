@@ -29,8 +29,9 @@ no external package dependencies.
 | `ios/Pocket/Models.swift`, `ios/Pocket/ModelActions.swift` | Browsing, model details, imports and file operations |
 | `ios/Pocket/Filaments.swift`, `ios/Pocket/Catalogue.swift` | Stock, spools and catalogue selection |
 | `ios/Pocket/Queue.swift`, `ios/Pocket/Prints.swift`, `ios/Pocket/Printers.swift` | Requests, print history and printer actions |
+| `ios/Pocket/Maintenance.swift` | What each printer is due, how to do it and recording it |
 | `ios/Pocket/Tracking.swift`, `ios/Shared/PrintActivity.swift`, `ios/Live/Live.swift` | Activity lifecycle, shared state, Lock Screen and Dynamic Island |
-| `ios/Pocket/DemoWorkshop.swift`, `ios/DemoArt/` | Debug-only fixture data and gallery |
+| `ios/Pocket/DemoWorkshop.swift`, `ios/DemoArt/` | Debug-only fixture data and gallery, with the maintenance both apps' demos show |
 
 ## Development
 

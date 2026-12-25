@@ -17,20 +17,23 @@ struct Probe: Decodable {
 struct Printers: View {
   @EnvironmentObject var bench: Bench
   var body: some View {
-    Feed(path: "printers") { (printers: [Printer]) in
-      ForEach(printers) { printer in
-        NavigationLink {
-          PrinterScreen(printer: printer)
-        } label: {
-          Label {
-            VStack(alignment: .leading, spacing: 2) {
-              Text(printer.name)
-              if !printer.make.isEmpty {
-                Text(printer.make).font(.subheadline).foregroundStyle(.secondary)
+    Feed(path: "printers", refreshed: bench.loadMaintenance) { (printers: [Printer]) in
+      MaintenanceNotice()
+      Section {
+        ForEach(printers) { printer in
+          NavigationLink {
+            PrinterScreen(printer: printer)
+          } label: {
+            Label {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(printer.name)
+                if !printer.make.isEmpty {
+                  Text(printer.make).font(.subheadline).foregroundStyle(.secondary)
+                }
               }
+            } icon: {
+              Image(systemName: "printer")
             }
-          } icon: {
-            Image(systemName: "printer")
           }
         }
       }
@@ -47,6 +50,13 @@ struct PrinterScreen: View {
   var body: some View {
     List {
       if !printer.make.isEmpty { LabeledContent("Model", value: printer.make) }
+      if let upkeep = bench.maintenance?.first(where: { $0.id == printer.id }) {
+        NavigationLink {
+          PrinterTasks(id: upkeep.id, name: upkeep.name)
+        } label: {
+          LabeledContent("Maintenance", value: upkeep.standing)
+        }
+      }
       if printer.isReference {
         Text(
           "PrintBench has no connection to this printer, so there is no status to show. You can still give it queue requests and log prints on it."

@@ -101,16 +101,6 @@ extension API {
     }
     return support
   }
-  private func every<Item: Decodable>(_ path: String) async throws -> [Item] {
-    var items: [Item] = []
-    var cursor: String?
-    repeat {
-      let page: Page<Item> = try await get(path, cursor.map { ["cursor": $0] } ?? [:])
-      items += page.data
-      cursor = page.nextCursor
-    } while cursor != nil
-    return items
-  }
 }
 
 struct QueueScreen: View {

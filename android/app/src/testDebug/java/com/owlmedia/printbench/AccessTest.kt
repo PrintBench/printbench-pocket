@@ -51,6 +51,11 @@ class AccessTest {
         ui.onNodeWithText("Studio MK4S").performClick()
         ui.onNodeWithText("Printer status requires printer:send access.").assertExists()
         ui.onNodeWithText("Refresh").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithText("Maintenance").performClick()
+        ui.onNodeWithText("Clean the fans").performClick()
+        ui.onNodeWithText("Turn the printer off.").assertExists()
+        ui.onNodeWithText("Record as done").assertDoesNotExist()
     }
 
     @Test
@@ -84,6 +89,7 @@ class AccessTest {
             check(query["status"].orEmpty().split(",").none { it in unknown }) { "Invalid status" }
             check(query["due"] == null && body?.has("printerId") != true) { "Unknown field" }
             check(path != "queue/requesters" && path != "queue/printers") { "Not found" }
+            if (path == "maintenance") throw HttpFailure(404, "Not found")
             if (path == "queue/stats") return row("waiting" to 2, "printing" to 1)
             if (path == "printers")
                 return workshop.call(path, query, method, body).also { page ->
@@ -163,9 +169,11 @@ class AccessTest {
             MaterialTheme { session.Dashboard() }
         }
         ui.onNodeWithText("Printers").performClick()
+        ui.onNodeWithText("Maintenance").assertDoesNotExist()
         ui.onNodeWithText("Voron 2.4").performClick()
         ui.onNodeWithText("Ready").assertExists()
         ui.onNodeWithText("Model").assertDoesNotExist()
+        ui.onNodeWithText("Maintenance").assertDoesNotExist()
     }
 
     @Test

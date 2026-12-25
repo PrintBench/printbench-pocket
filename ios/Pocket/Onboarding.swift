@@ -340,7 +340,7 @@ private struct TokenGuide: View {
             LabeledContent(name, value: scope + ":read")
           }
           Text(
-            "Add write permissions for editing and like:write for favourites. Printer status requires printer:send, which also lets you send jobs."
+            "Add write permissions for editing and like:write for favourites. Printer status requires printer:send, which also lets you send jobs. Printer maintenance uses printer:read, and print:write to record it as done."
           )
         }
         Section("Model management") {

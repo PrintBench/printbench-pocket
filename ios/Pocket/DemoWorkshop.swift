@@ -30,16 +30,20 @@
     private let printers: [Row] = [
       ("Studio MK4S", "Prusa", "MK4S"), ("Voron 2.4", "Voron", "2.4 350"),
       ("Mini+", "Prusa", "MINI+"), ("Garage Ender", "Creality", "Ender 3 V3"),
+      ("Bench P1S", "Bambu Lab", "P1S"), ("Travel A1 Mini", "Bambu Lab", "A1 Mini"),
     ].enumerated().map { i, printer in
       let connected = i < 3
       return [
         "id": "p\(i)", "name": printer.0, "manufacturer": printer.1, "model": printer.2,
-        "kind": connected ? "network" : "reference",
+        "kind": connected ? "network" : i == 4 ? "bambu" : "reference",
         "acceptedExtensions": connected ? ["gcode", "bgcode", "3mf"] : [String](),
       ]
     }
     private var nextRequest = 7
-    private var states = ["p0": "Printing", "p1": "Ready", "p2": "Offline"]
+    private var states = ["p0": "Printing", "p1": "Ready", "p2": "Offline", "p4": "Ready"]
+    /// By printer. Unlike a server, the demo keeps what a record replaced so that it can go back.
+    private var upkeep: [String: Row] = [:]
+    private var replaced: [String: (printer: String, task: Row)] = [:]
 
     private static func date(_ days: Int = 0) -> String {
       Date.workshopNow.addingTimeInterval(Double(days) * 86400).ISO8601Format()
@@ -127,6 +131,85 @@
       }
     }
 
+    private static func upkeepReason(_ days: Int) -> String {
+      let format = DateFormatter()
+      format.locale = Locale(identifier: "en_GB")
+      format.timeZone = TimeZone(identifier: "UTC")
+      format.dateFormat = "d MMM"
+      let day = Date.workshopNow.addingTimeInterval(Double(days) * 86400)
+      return (days < 0 ? "Due since " : "Due ") + format.string(from: day)
+    }
+    /// From the file both apps share, with its days turned into dates.
+    private static func readUpkeep() throws -> [String: Row] {
+      guard
+        let url = Bundle.main.url(
+          forResource: "maintenance", withExtension: "json", subdirectory: "DemoArt"),
+        let file = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? Row,
+        let rows = file["printers"] as? [Row]
+      else { throw Failure("Maintenance is missing from the demo.") }
+      return Dictionary(
+        uniqueKeysWithValues: rows.map { row in
+          var row = row
+          row["since"] = date(-(row["since"] as? Int ?? 0))
+          row["tasks"] = (row["tasks"] as? [Row] ?? []).map { task in
+            var task = task
+            if let days = task["dueIn"] as? Int { task["reason"] = upkeepReason(days) }
+            if var done = task["lastDone"] as? Row {
+              done["at"] = date(-(done["at"] as? Int ?? 0))
+              task["lastDone"] = done
+            }
+            return task
+          }
+          return (row["id"] as? String ?? "", row)
+        })
+    }
+    private func maintenance() throws -> [Row] {
+      if upkeep.isEmpty { upkeep = try Self.readUpkeep() }
+      return printers.map { printer in
+        var row: Row = [
+          "schedule": NSNull(), "tasks": [Row](), "usageUnknown": false, "since": Self.date(),
+        ]
+        if let known = upkeep[printer["id"] as? String ?? ""] { row.merge(known) { $1 } }
+        for key in ["id", "name", "manufacturer", "model"] { row[key] = printer[key] }
+        let wanted = (row["tasks"] as? [Row] ?? []).filter { $0["skipped"] as? Bool != true }
+        for status in ["due", "soon"] {
+          row[status] = wanted.filter { $0["status"] as? String == status }.count
+        }
+        return row
+      }
+    }
+    private func recordMaintenance(_ body: Row) throws -> Row {
+      _ = try maintenance()
+      let printer = body["printerId"] as? String ?? ""
+      guard var tasks = upkeep[printer]?["tasks"] as? [Row] else {
+        throw Failure("Unknown printer.")
+      }
+      for id in body["taskIds"] as? [String] ?? [] {
+        guard let i = tasks.firstIndex(where: { $0["id"] as? String == id }) else {
+          throw Failure("Unknown task.")
+        }
+        let record = UUID().uuidString
+        replaced[record] = (printer, tasks[i])
+        if tasks[i]["status"] as? String != "as-needed" { tasks[i]["status"] = "ok" }
+        tasks[i]["reason"] =
+          (tasks[i]["every"] as? Int).map(Self.upkeepReason) ?? tasks[i]["reset"] ?? NSNull()
+        tasks[i]["lastDone"] =
+          [
+            "id": record, "at": Self.date(), "userName": Self.account.user.name, "canUndo": true,
+          ] as Row
+      }
+      upkeep[printer]?["tasks"] = tasks
+      return try maintenance().first { $0["id"] as? String == printer } ?? [:]
+    }
+    private func undoMaintenance(_ record: String) throws {
+      guard let (printer, before) = replaced.removeValue(forKey: record),
+        var tasks = upkeep[printer]?["tasks"] as? [Row],
+        let i = tasks.firstIndex(where: { ($0["lastDone"] as? Row)?["id"] as? String == record })
+      else { throw Failure("That record is not there to remove.") }
+      tasks[i] = before
+      upkeep[printer]?["tasks"] = tasks
+    }
+
     func respond(_ path: String, query: [String: String], method: String, body: Row) throws -> Data
     {
       let parts = path.components(separatedBy: "/")
@@ -166,6 +249,8 @@
           ], at: 0)
         imports[key] = ["id": key, "state": "complete", "modelPublicId": key]
         result = ["id": key, "state": "queued"]
+      } else if path == "maintenance/records", method == "POST" {
+        result = try recordMaintenance(body)
       } else if method == "GET" {
         result = try read(parts[0], id, parts.last!, query)
       } else {
@@ -198,6 +283,7 @@
       switch area {
       case "imports": return try one(Array(imports.values))
       case "libraries": return list(libraries)
+      case "maintenance": return list(try maintenance())
       case "collections": return list(groups)
       case "filament-catalog":
         let q = (query["q"] ?? "").lowercased().split(separator: " ")
@@ -351,6 +437,7 @@
         }
       }
       switch area {
+      case "maintenance": try undoMaintenance(route)
       case "models":
         guard let i = models.firstIndex(where: { $0["publicId"] as? String == id }) else {
           throw Failure("Unknown model.")

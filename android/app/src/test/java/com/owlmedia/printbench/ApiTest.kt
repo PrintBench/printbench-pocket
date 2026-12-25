@@ -50,7 +50,7 @@ class ApiTest {
             val api = Remote(server.url("/base/").toString(), secret)
             server.enqueue(MockResponse().setResponseCode(302).addHeader("Location", "/elsewhere"))
             server.enqueue(MockResponse().setResponseCode(401))
-            repeat(2) { server.enqueue(MockResponse().setResponseCode(204)) }
+            repeat(2) { server.enqueue(MockResponse().setResponseCode(201).setBody("{}")) }
             runBlocking {
                 assertTrue(runCatching { api.call("me") }.isFailure)
                 assertEquals(1, server.requestCount)
@@ -65,8 +65,8 @@ class ApiTest {
                 )
                 server.takeRequest()
                 val keys =
-                    List(2) {
-                        api.call("queue", method = "POST", body = row("title" to "Sample"))
+                    listOf("queue", "maintenance/records").map {
+                        api.call(it, method = "POST", body = row("title" to "Sample"))
                         server.takeRequest().getHeader("Idempotency-Key")
                     }
                 assertTrue(keys.none { it.isNullOrBlank() })

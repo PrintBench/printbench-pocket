@@ -113,6 +113,29 @@ fun Section(label: String = "", content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
+/** Rows that fill their panel, with a rule between them. */
+@Composable
+fun Group(label: String = "", vararg rows: @Composable () -> Unit, first: @Composable () -> Unit) {
+    if (label.isNotEmpty())
+        Text(
+            label.uppercase(),
+            Modifier.padding(start = 14.dp, top = 8.dp),
+            color = muted,
+            fontSize = 13.sp,
+        )
+    Column(wide.clip(rounded).background(panel)) {
+        first()
+        rows.forEach {
+            HorizontalDivider(
+                Modifier.padding(start = 16.dp),
+                thickness = .5.dp,
+                color = muted.copy(.23f),
+            )
+            it()
+        }
+    }
+}
+
 @Composable
 fun Action(label: String, enabled: Boolean = true, danger: Boolean = false, run: () -> Unit) {
     Text(
@@ -261,6 +284,11 @@ class Bench(
     var revision by mutableIntStateOf(0)
     var deletedPath by mutableStateOf<String?>(null)
         private set
+
+    /** Null until it is read, and for good where the server or this account has no maintenance. */
+    var maintenance by mutableStateOf<List<Row>?>(null)
+    var maintenanceFailure by mutableStateOf<String?>(null)
+    var maintenanceRequest = 0
 
     var busy by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
