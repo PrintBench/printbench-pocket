@@ -189,6 +189,36 @@ final class WorkshopTests: XCTestCase {
   }
 
   @MainActor
+  func testFilamentWithoutSpoolsSaysSo() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-PocketUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launchEnvironment["POCKET_INITIAL_TAB"] = "2"
+    app.launch()
+
+    let addFilament = app.buttons["Add filament"]
+    XCTAssertTrue(addFilament.waitForExistence(timeout: 8))
+    addFilament.tap()
+    app.buttons["Enter manually"].tap()
+    let name = app.textFields["Name"]
+    XCTAssertTrue(name.waitForExistence(timeout: 5))
+    name.tap()
+    name.typeText("Unopened")
+    let material = app.textFields["Material (PLA, PETG…)"]
+    material.tap()
+    material.typeText("PLA")
+    let fewer = app.steppers.firstMatch.buttons["Decrement"]
+    for _ in 0..<5 where !fewer.isHittable { app.swipeUp() }
+    fewer.tap()
+    app.buttons["Save filament"].tap()
+
+    let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Unopened")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 8))
+    XCTAssertTrue(row.label.contains("No spools"), row.label)
+    XCTAssertFalse(row.label.contains("0 g"), row.label)
+  }
+
+  @MainActor
   func testAssignPrinterAndMarkFailed() {
     continueAfterFailure = false
     let app = XCUIApplication()

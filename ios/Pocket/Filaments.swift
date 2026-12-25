@@ -6,6 +6,13 @@ struct Filament: Identifiable, Decodable {
   let remaining: Double
   let spoolCount: Int
   var color: Color { .filament(colorHex) }
+  var stock: String {
+    switch spoolCount {
+    case 0: "No spools"
+    case 1: "1 spool"
+    default: "\(spoolCount) spools"
+    }
+  }
 }
 struct Spool: Identifiable, Decodable {
   let id: String
@@ -34,15 +41,14 @@ struct Filaments: View {
             VStack(alignment: .leading, spacing: 6) {
               Text(item.name).font(.headline)
               Text(
-                [
-                  item.brand, item.material,
-                  item.spoolCount == 1 ? "1 spool" : "\(item.spoolCount) spools",
-                ].compactMap { $0 }.joined(
-                  separator: " · ")
+                [item.brand, item.material, item.stock].compactMap { $0 }.joined(separator: " · ")
               ).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Text("\(item.remaining.formatted()) g").font(.subheadline.monospacedDigit())
+            // "0 g" would read as an empty spool rather than none at all.
+            if item.spoolCount > 0 {
+              Text("\(item.remaining.formatted()) g").font(.subheadline.monospacedDigit())
+            }
           }.padding(.vertical, 6)
         }.swipeToDelete(.filament(item), pending: $pending, permitted: bench.can("filament:write"))
       }

@@ -77,22 +77,27 @@ fun Bench.Filaments() {
                                 .padding(2.dp)
                                 .border(11.dp, f.tint, CircleShape)
                         )
+                        val count = f.optInt("spoolCount")
                         Column(
                             Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Heading(f.name)
-                            val count = f.optInt("spoolCount")
                             Caption(
                                 listOfNotNull(
                                         f.str("brand").optional(),
                                         f.str("material"),
-                                        if (count == 1) "1 spool" else "$count spools",
+                                        when (count) {
+                                            0 -> "No spools"
+                                            1 -> "1 spool"
+                                            else -> "$count spools"
+                                        },
                                     )
                                     .joinToString(" · ")
                             )
                         }
-                        Text(f.grams(), fontSize = 15.sp)
+                        // "0 g" would read as an empty spool rather than none at all.
+                        if (count > 0) Text(f.grams(), fontSize = 15.sp)
                     }
                 }
             }
