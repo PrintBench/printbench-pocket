@@ -492,11 +492,11 @@ class Workshop(private val context: Context) : Api {
             "imports" -> {
                 val uri = URI(body.str("url"))
                 require(
-                    listOf("printables.com", "makerworld.com", "thingiverse.com").any {
+                    listOf("makerworld.com", "thingiverse.com").any {
                         uri.host == it || uri.host.endsWith(".$it")
                     }
                 ) {
-                    "Use a Printables, MakerWorld or Thingiverse model page."
+                    "Use a MakerWorld or Thingiverse model page."
                 }
                 val title =
                     uri.path.trimEnd('/').substringAfterLast('/').replace('-', ' ').ifBlank {

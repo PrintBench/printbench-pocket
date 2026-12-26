@@ -28,7 +28,7 @@ class WorkshopTest {
             api.call(
                 "imports",
                 method = "POST",
-                body = row("url" to "https://printables.com/model/demo", "libraryId" to "Home"),
+                body = row("url" to "https://www.thingiverse.com/thing:123", "libraryId" to "Home"),
             )
         assertEquals("complete", api.call("imports/${job.id}").str("state"))
     }

@@ -214,7 +214,7 @@ private struct Transfer: View {
               Text("Model link")
             } footer: {
               Text(
-                "Use a Printables, MakerWorld or Thingiverse model page. MakerWorld and Thingiverse require a connected account in PrintBench."
+                "Use a MakerWorld or Thingiverse model page. Both require a connected account in PrintBench. Printables only allows downloads in a browser, so upload those files in PrintBench instead."
               )
             }
           }
