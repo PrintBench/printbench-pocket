@@ -442,7 +442,8 @@ private fun Bench.Transfer(m: Row?) = Screen {
                 input = it
             }
             Caption(
-                if (m == null) "Use a Printables, MakerWorld or Thingiverse model page."
+                if (m == null)
+                    "Use a MakerWorld or Thingiverse model page. Printables only allows downloads in a browser, so upload those files in PrintBench instead."
                 else
                     "Leave blank to keep the current folder. Notes, collections and share links stay with the model."
             )

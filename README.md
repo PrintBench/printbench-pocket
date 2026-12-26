@@ -29,7 +29,7 @@ Pocket connects to your self-hosted [PrintBench](https://github.com/PrintBench/p
 ## Features
 
 - **Browse your model library.** Search by name, browse creators and collections, look through model files and save favourites.
-- **Organise and import models.** Update names and notes, add models to collections or import links from Printables, MakerWorld and Thingiverse into a writable library.
+- **Organise and import models.** Update names and notes, add models to collections or import links from MakerWorld and Thingiverse into a writable library.
 - **Manage the print queue.** Create and update requests, link them to models, assign them to a printer and see what is overdue.
 - **Keep track of filament.** Add filaments manually or from the catalogue, record spool measurements and inspect stock changes.
 - **Log your prints.** Record results and notes, review print history and deduct material from a selected spool.
@@ -99,7 +99,7 @@ Printers added in PrintBench without a connection are listed with their make and
 - Mark a request Failed or Re-print to keep it open. Marking a linked request Printed or Failed also logs a print.
 - Older servers have no references, counts, printers, Failed or Re-print, so Pocket leaves them out.
 - In Filaments, swipe left or open the filament’s **…** menu and choose **Delete filament**. Confirming archives the filament and removes its spools from stock totals. Existing print history is preserved.
-- Tap **+** in Models to import a Printables, MakerWorld or Thingiverse model page. Connect MakerWorld or Thingiverse in Account settings first. Choose a writable library and keep the sheet open to see the result. The server continues the import if you leave. The demo simulates a new model without fetching the URL.
+- Tap **+** in Models to import a MakerWorld or Thingiverse model page. Connect your account for that site in PrintBench's Account settings first. Printables only allows downloads in a browser, so those files need uploading in PrintBench instead. Choose a writable library and keep the sheet open to see the result. The server continues the import if you leave. The demo simulates a new model without fetching the URL.
 - Long-press a model card or open the model to queue it, add it to an existing collection, move it or delete it. Deletion requires confirmation and keeps the files on disk. Subsequent scans skip that model.
 - Moving requires a server that supports `POST /api/v1/models/{publicId}/move` and a running worker. Both libraries must be writable. Leave the path blank to preserve the existing folder. Older servers also omit creator and collection names from list responses. Open the model for full details.
 - Tap **Add filament** in Filaments and choose **Enter manually** or **From catalogue**. Search the bundled data on your server by brand, product, material or colour. Select a colour and review the suggested fields before saving. Under **Stock**, set how many spools you have and how much is left on each, or choose 0 to add spools later. Open the saved filament’s **…** menu to edit its details.
