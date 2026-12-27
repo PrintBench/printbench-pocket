@@ -17,7 +17,8 @@ import kotlinx.coroutines.*
 
 data class Target(val path: String, val name: String)
 
-fun Row.probe() = if (optBoolean("online")) str("state", "Online") else "Offline"
+// Servers send states such as "idle" in lower case, and a notification shows this text as it is.
+fun Row.probe() = if (optBoolean("online")) str("state", "Online").pretty() else "Offline"
 
 fun finished(path: String, status: String) =
     when (path.substringBefore('/')) {

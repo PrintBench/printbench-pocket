@@ -1,5 +1,7 @@
 {
-  "shared": [],
+  "shared": [
+    "Printer states now start with a capital letter while you track a printer, as they do on its own screen."
+  ],
   "ios": [],
   "android": []
 }
