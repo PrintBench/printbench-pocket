@@ -12,7 +12,11 @@ struct Printer: Decodable, Identifiable {
 struct Probe: Decodable {
   let online: Bool
   let state, version: String?
-  var label: String { online ? (state ?? "Online") : "Offline" }
+  /// Servers send states such as "idle" in lower case, and a Live Activity shows this text as it is.
+  var label: String {
+    guard online else { return "Offline" }
+    return (state ?? "Online").replacingOccurrences(of: "_", with: " ").capitalized
+  }
 }
 struct Printers: View {
   @EnvironmentObject var bench: Bench
