@@ -53,6 +53,7 @@
     "build": 5,
     "changes": {
       "shared": [
+        "Printer states now start with a capital letter while you track a printer, as they do on its own screen.",
         "Printables links are no longer offered for imports, because Printables only allows downloads in a browser. Download those files there and upload them in PrintBench instead."
       ],
       "ios": [],

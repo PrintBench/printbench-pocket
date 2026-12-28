@@ -107,4 +107,10 @@ class WorkshopTest {
         assertNull(tracker.target)
         assertNull(Tracker(context, api).target)
     }
+
+    @Test
+    fun trackedPrinterStateIsCapitalised() {
+        assertEquals("Idle", row("online" to true, "state" to "idle").probe())
+        assertEquals("Offline", row("online" to false, "state" to "idle").probe())
+    }
 }
