@@ -75,7 +75,7 @@ is enough. Suggested wording is in the [privacy section](#privacy-policy-wording
 PrintBench Pocket is the iPhone companion to PrintBench, the self-hosted app for running a 3D printing workshop. It connects straight to your own server, so your models, print queue and filament stock come with you when you leave the desk.
 
 FIND A MODEL AND QUEUE IT
-Search your libraries, scroll through thumbnails and open any model to see its files, notes, creator and collections. Tap a creator or collection to see the rest of their models. Like the ones you keep coming back to, tidy up names and notes, add models to a collection or move them to another library. If you find something online, paste the link from Printables, MakerWorld or Thingiverse and Pocket will import it into the library you choose.
+Search your libraries, scroll through thumbnails and open any model to see its files, notes, creator and collections. Tap a creator or collection to see the rest of their models. Like the ones you keep coming back to, tidy up names and notes, add models to a collection or move them to another library. If you find something online, paste the link from MakerWorld or Thingiverse and Pocket will import it into the library you choose.
 
 KEEP THE QUEUE MOVING
 See every open request at a glance, add new ones from any model and update the status as each job moves along. Finished and cancelled requests have their own list, so you still have a record of what was printed and what wasn't.
@@ -285,7 +285,7 @@ The test token doesn't include printer send access, so the Send to printer actio
 OTHER NOTES
 • Accounts: Pocket can't create accounts. Accounts are made by the person who runs the PrintBench server, so there's no in-app sign-up or account deletion. Disconnecting removes the token from the device, and the server admin can revoke it at any time.
 • Local network: Pocket asks for local network access because many people run PrintBench at home on their own network. You can decline. The test server is public, so it doesn't need local network access.
-• Model imports: the import option takes a public model page link from Printables, MakerWorld or Thingiverse. The PrintBench server does the download, not the phone.
+• Model imports: the import option takes a public model page link from MakerWorld or Thingiverse. The PrintBench server does the download, not the phone.
 • Privacy: the app sends data only to the server the user enters. We don't collect anything and there are no third-party SDKs.
 ```
 

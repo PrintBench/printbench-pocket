@@ -226,11 +226,11 @@
         guard let location = body["libraryId"] as? String, let text = body["url"] as? String,
           let url = URL(string: text),
           let host = url.host()?.lowercased(),
-          ["printables.com", "makerworld.com", "thingiverse.com"].contains(where: {
+          ["makerworld.com", "thingiverse.com"].contains(where: {
             host == $0 || host.hasSuffix("." + $0)
           })
         else {
-          throw Failure("Use a Printables, MakerWorld or Thingiverse model page.")
+          throw Failure("Use a MakerWorld or Thingiverse model page.")
         }
         let key = UUID().uuidString
         let title = url.lastPathComponent.replacingOccurrences(of: "-", with: " ").capitalized
