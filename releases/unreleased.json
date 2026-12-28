@@ -1,5 +1,7 @@
 {
-  "shared": [],
+  "shared": [
+    "Printables links are no longer offered for imports, because Printables only allows downloads in a browser. Download those files there and upload them in PrintBench instead."
+  ],
   "ios": [],
   "android": []
 }
