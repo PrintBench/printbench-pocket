@@ -80,7 +80,7 @@ class WorkshopTest {
         val pla = api.call("filament-catalog").items("data").first()
         assertEquals("215", pla.suggestion("Print"))
         api.call("spools/s0/measurements", method = "POST", body = row("remaining" to 200))
-        val data = printData("success", "", "", "10", "Vase", "s0", "75.5")
+        val data = printData(null, "Vase", mapOf("durationMinutes" to "10"), listOf(row("spoolId" to "s0", "grams" to "75.5")))
         assertFalse(data.has("filamentUsed"))
         api.call("prints", method = "POST", body = data)
         val history = api.call("spools/s0/history")
@@ -93,6 +93,39 @@ class WorkshopTest {
             api.call("prints").items("data").first().getDouble("filamentUsed"),
             0.001,
         )
+    }
+
+    @Test
+    fun printSettingsAndStockSurviveNotesAndOutcomeEdits() = runBlocking {
+        suspend fun stock(id: String) =
+            api.call("spools/$id/history").getJSONObject("spool").getDouble("remaining")
+        val before = stock("s0")
+        val other = stock("s1")
+        val data = printData(null, "Vase", mapOf(
+            "status" to "in_progress", "rating" to "4", "material" to "PLA",
+            "supports" to "false", "layerHeightMm" to "0.2", "wallCount" to "3",
+            "startedAt" to "2026-01-02T12:00:00Z", "finishedAt" to "2026-01-02T12:48:00Z"
+        ), listOf(row("spoolId" to "s0", "grams" to "10"), row("spoolId" to "s1", "grams" to "20")))
+        assertEquals(48, data.getInt("durationMinutes"))
+        assertEquals(false, data.getJSONObject("settings").get("supports"))
+        api.call("prints", method = "POST", body = data)
+        assertEquals(before, stock("s0"), 0.001)
+        val run = api.call("prints").items("data").first()
+        val path = "prints/${run.id}"
+        api.call(path, method = "PATCH", body = printData(run, null, mapOf("status" to "failed"), null))
+        val patch = printData(run, null, mapOf("notes" to "Smooth walls"), null)
+        assertEquals(1, patch.length())
+        api.call(path, method = "PATCH", body = patch)
+        assertEquals(before - 10, stock("s0"), 0.001)
+        assertEquals(other - 20, stock("s1"), 0.001)
+        val saved = api.call(path)
+        assertEquals("Smooth walls", saved.str("notes"))
+        assertEquals(4, saved.getInt("rating"))
+        assertEquals("PLA", saved.getJSONObject("settings").str("material"))
+        assertTrue(printData(saved, null, mapOf("rating" to ""), null).get("rating") == Row.NULL)
+        api.call(path, method = "PATCH", body = printData(saved, null, emptyMap(), emptyList()))
+        assertEquals(before, stock("s0"), 0.001)
+        assertEquals(other, stock("s1"), 0.001)
     }
 
     @Test

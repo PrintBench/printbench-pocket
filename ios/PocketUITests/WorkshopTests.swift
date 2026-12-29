@@ -25,6 +25,35 @@ final class WorkshopTests: XCTestCase {
   }
 
   @MainActor
+  func testPrintNotesAndPhotos() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-PocketUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launchEnvironment["POCKET_INITIAL_TAB"] = "3"
+    app.launch()
+    let printRow = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Studio MK4S")).firstMatch
+    XCTAssertTrue(printRow.waitForExistence(timeout: 8))
+    printRow.tap()
+    XCTAssertTrue(app.navigationBars["Print details"].waitForExistence(timeout: 5))
+    let photos = app.buttons["Print photos"]
+    XCTAssertTrue(photos.waitForExistence(timeout: 5))
+    photos.tap()
+    XCTAssertTrue(app.buttons["Choose photo"].waitForExistence(timeout: 5))
+    app.navigationBars.buttons.firstMatch.tap()
+    let notes = app.descendants(matching: .any)["print-notes"]
+    XCTAssertTrue(notes.waitForExistence(timeout: 5))
+    notes.tap()
+    notes.typeText("Smooth walls")
+    let save = app.buttons["Save print"]
+    for _ in 0..<8 where !save.isHittable { app.swipeUp() }
+    save.tap()
+    XCTAssertTrue(printRow.waitForExistence(timeout: 5))
+    printRow.tap()
+    XCTAssertTrue(notes.waitForExistence(timeout: 5))
+    XCTAssertEqual(notes.value as? String, "Smooth walls")
+  }
+
+  @MainActor
   func testWorkshop() {
     continueAfterFailure = false
     let app = XCUIApplication()

@@ -483,16 +483,34 @@
             at: 0)
         }
       case "prints":
-        var info: Row = ["createdAt": Self.date()]
-        if let usage = (body["filamentUsage"] as? [Row])?.first,
-          let sid = usage["spoolId"] as? String,
-          let grams = usage["grams"] as? Double,
-          let current = spools.first(where: { $0["id"] as? String == sid })?["remaining"] as? Double
-        {
-          info["filamentUsed"] = grams
-          try record(sid, weight: max(0, current - grams), reason: "Print logged")
+        let old = prints.first { $0["id"] as? String == id } ?? [:]
+        var update = body
+        if let settings = body["settings"] as? Row {
+          update["settings"] = (old["settings"] as? Row ?? [:]).merging(settings) { _, new in new }
         }
-        try save(&prints, defaults: info, body: body)
+        let next = old.merging(update) { _, new in new }
+        if body["fileId"] != nil {
+          let files = model(next)?["files"] as? [Row] ?? []
+          update["file"] = files.first { $0["id"] as? String == body["fileId"] as? String } as Any? ?? NSNull()
+        }
+        func usage(_ row: Row) -> [String: Double] {
+          var amounts: [String: Double] = [:]
+          for line in row["filamentUsage"] as? [Row] ?? [] {
+            if let key = line["spoolId"] as? String { amounts[key] = line["grams"] as? Double }
+          }
+          return amounts
+        }
+        let amounts = usage(next)
+        if !amounts.isEmpty { update["filamentUsed"] = amounts.values.reduce(0, +) }
+        let before = old["status"] as? String == "in_progress" ? [:] : usage(old)
+        let after = next["status"] as? String == "in_progress" ? [:] : amounts
+        for sid in Set(before.keys).union(after.keys) {
+          let delta = (before[sid] ?? 0) - (after[sid] ?? 0)
+          if delta != 0, let current = spools.first(where: { $0["id"] as? String == sid })?["remaining"] as? Double {
+            try record(sid, weight: max(0, current + delta), reason: "Print logged")
+          }
+        }
+        try save(&prints, defaults: ["createdAt": Self.date()], body: update)
       case "filaments":
         if route == "spools", let full = body["nominalWeight"] as? Double {
           let weight = body["remaining"] as? Double ?? full

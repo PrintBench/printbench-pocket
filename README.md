@@ -32,7 +32,7 @@ Pocket connects to your self-hosted [PrintBench](https://github.com/PrintBench/p
 - **Organise and import models.** Update names and notes, add models to collections or import links from MakerWorld and Thingiverse into a writable library.
 - **Manage the print queue.** Create and update requests, link them to models, assign them to a printer and see what is overdue.
 - **Keep track of filament.** Add filaments manually or from the catalogue, record spool measurements and inspect stock changes.
-- **Log your prints.** Record results and notes, review print history and deduct material from a selected spool.
+- **Log your prints.** Record photos, notes, ratings, settings and filament use for each print.
 - **Check printers and send files.** See every printer you own with its make and model, view the status of the connected ones and send them compatible files with the required permissions.
 - **Keep up with maintenance.** See how many tasks are due, read the steps, tools and supplies for each, and record them as done.
 - **Follow work from your Lock Screen.** Track a queue request, print or printer with an iPhone Live Activity or an Android notification.
@@ -66,7 +66,7 @@ If you are in the Debug workshop, choose **Demo → Set up my server** first.
 | Delete        | `model:delete`                    | Remove a model from the library and keep its files                                                                    |
 | Queue         | `queue:read`, `queue:write`       | View, add, edit and delete requests, change status or printer                                                             |
 | Filaments     | `filament:read`, `filament:write` | Add manually or from the catalogue, edit or archive, manage spools and inspect stock changes                          |
-| Prints        | `print:read`, `print:write`       | View history, log a print from a model, edit results and notes. Select a spool when logging to deduct grams           |
+| Prints        | `print:read`, `print:write`       | View history, log a print from a model, edit details and attach photos.           |
 | Printers      | `printer:read`, `printer:send`    | List printers, check status and send compatible files from a model                                                    |
 | Maintenance   | `printer:read`, `print:write`     | See what upkeep each printer is due and how to do it, record a task as done, undo a record                            |
 
@@ -75,6 +75,14 @@ Read scopes alone enable browsing. The printer status endpoint also requires `pr
 Instance administration, printer setup, user management, logs and diagnostics remain on desktop.
 
 Printers added in PrintBench without a connection are listed with their make and model. They have no status and are not offered when sending a file. Older servers send no make or model, so Pocket leaves them out.
+
+### Record a print
+
+Open a model and choose **Log print**, or select an existing record in **Prints**. Choose the file, record the outcome and add notes and a rating. Leave duration blank to calculate it from the start and finish times. Expand **Filament details** and **Slicer settings** for temperatures, supports, infill and other settings. Choose **Save print** to keep your edits.
+
+Selecting model files needs `model:read`. With `filament:read`, use **Add spool** for each spool and enter its weight in grams. In-progress amounts are estimates. Finishing a print deducts the recorded amounts, including for failed prints. Removing a saved spool and saving returns its recorded usage to stock.
+
+Open a saved record in **Prints → Print photos** to see pictures attached to that print. Tap **Choose photo**, review the image and select **Upload to this print**. Uploads save immediately, independently of your other edits. Pocket uses your existing API token with `print:read` for viewing and `print:write` for uploading. Older servers need an update to support print photos. In Demo, photos stay in memory for the session.
 
 ## Documentation
 

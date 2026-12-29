@@ -106,7 +106,7 @@ struct API {
   }
   func data(
     _ path: String, query: [String: String] = [:], method: String = "GET",
-    body: [String: Any]? = nil
+    body: [String: Any]? = nil, photo: (jpeg: Data, key: UUID)? = nil
   ) async throws -> Data {
     #if DEBUG
       if let workshop {
@@ -121,7 +121,11 @@ struct API {
     var request = URLRequest(url: url, timeoutInterval: path.hasSuffix("/jobs") ? 300 : 30)
     request.httpMethod = method
     request.setValue("Bearer " + credentials.token, forHTTPHeaderField: "Authorization")
-    if let body {
+    if let photo {
+      request.httpBody = photo.jpeg
+      request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+      request.setValue(photo.key.uuidString, forHTTPHeaderField: "Idempotency-Key")
+    } else if let body {
       request.httpBody = try JSONSerialization.data(withJSONObject: body)
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     }
@@ -141,6 +145,9 @@ struct API {
         let title: String?
       }
       let error = try? JSONDecoder().decode(Problem.self, from: data)
+      if [404, 405].contains(http.statusCode) && path.hasSuffix("/photos") {
+        throw Failure("Print photos are unavailable. Update PrintBench or check that this print still exists.", status: http.statusCode)
+      }
       if [404, 405].contains(http.statusCode) && path.hasSuffix("/move") {
         throw Failure(
           "This server doesn’t have the model move API. Update PrintBench or move the model on desktop."

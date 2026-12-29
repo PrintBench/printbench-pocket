@@ -276,6 +276,7 @@ class Bench(
     val tracker: Tracker,
     val disconnect: () -> Unit,
 ) {
+    val demoPhotos = mutableStateMapOf<String, List<ByteArray>>()
     val user = account.getJSONObject("user").getString("name")
     val scopes = account.getJSONObject("token").words("scopes")
 

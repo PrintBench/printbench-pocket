@@ -26,7 +26,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Date
 import kotlinx.coroutines.*
-import org.json.JSONArray
 
 @Composable
 fun LinkRow(click: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
@@ -458,107 +457,6 @@ fun Bench.Prints() = Screen {
             }
             if (run.str("printerName").isNotBlank()) Text(run.str("printerName"), fontSize = 15.sp)
         }
-    }
-}
-
-fun printData(
-    status: String,
-    printer: String,
-    notes: String,
-    minutes: String,
-    modelId: String?,
-    spoolId: String,
-    grams: String,
-): Row {
-    val data =
-        row(
-            "status" to status,
-            "printerName" to printer.optional(),
-            "notes" to notes.optional(),
-            "durationMinutes" to minutes.optional()?.toInt(),
-        )
-    if (modelId != null) {
-        data.put("modelPublicId", modelId)
-        if (spoolId.isNotEmpty()) {
-            val weight = grams.toDouble()
-            require(weight.isFinite() && weight > 0)
-            data.put("filamentUsage", JSONArray().put(row("spoolId" to spoolId, "grams" to weight)))
-        } else grams.optional()?.let { data.put("filamentUsed", it.toDouble()) }
-    }
-    return data
-}
-
-@Composable
-fun Bench.PrintEditor(run: Row? = null, model: Row? = null): Unit = Screen {
-    val edit = can("print:write")
-    val linked = run?.optJSONObject("model")
-    var status by state(run.str("status", "success"))
-    var printer by state(run.str("printerName"))
-    var minutes by state(run.str("durationMinutes"))
-    var notes by state(run.str("notes"))
-    var grams by state(run.str("filamentUsed"))
-    var spool by state()
-    var label by state()
-    var choosing by remember { mutableStateOf(false) }
-    var filament by remember { mutableStateOf<Row?>(null) }
-    if (choosing) {
-        BackHandler { if (filament == null) choosing = false else filament = null }
-        Action("Cancel") {
-            choosing = false
-            filament = null
-        }
-        val material = filament
-        if (material == null) Feed("filaments") { f -> Action(f.name) { filament = f } }
-        else
-            Feed("filaments/${material.id}/spools") { s ->
-                Action("${s.spoolName} · ${s.str("remaining")} g") {
-                    spool = s.id
-                    label = s.spoolName
-                    choosing = false
-                    filament = null
-                }
-            }
-        return@Screen
-    }
-    Form {
-        if (linked != null && can("model:read")) Action(linked.name) { model(linked.id) }
-        else Heading(model.str("name", linked.str("name")))
-        Section("Print details") {
-            Choice("Result", status, listOf("in_progress", "success", "partial", "failed"), edit) {
-                status = it
-            }
-            Field("Printer", printer, edit) { printer = it }
-            Field("Minutes", minutes, edit, number = true) { minutes = it }
-            Field("Notes", notes, edit, multiline = true) { notes = it }
-        }
-        if (run == null)
-            Section("Filament") {
-                Field("Grams used", grams, number = true) { grams = it }
-                if (can("filament:read")) {
-                    Action(label.ifEmpty { "Deduct from a spool…" }) { choosing = true }
-                    if (spool.isNotEmpty())
-                        Action("Clear spool") {
-                            spool = ""
-                            label = ""
-                        }
-                }
-            }
-        else {
-            if (grams.isNotEmpty()) Info("Filament", "$grams g")
-            if (run.str("status") == "in_progress") Track("prints/${run.id}", linked.str("name"))
-        }
-        val valid =
-            (minutes.isBlank() || (minutes.toIntOrNull() ?: -1) >= 0) &&
-                (run != null ||
-                    (grams.isBlank() && spool.isEmpty()) ||
-                    grams.toDoubleOrNull()?.let {
-                        it.isFinite() && (it > 0 || it == 0.0 && spool.isEmpty())
-                    } == true)
-        if (edit)
-            Action("Save print", valid) {
-                val data = printData(status, printer, notes, minutes, model?.id, spool, grams)
-                if (run == null) save("prints", data) else save("prints/${run.id}", data, "PATCH")
-            }
     }
 }
 

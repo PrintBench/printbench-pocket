@@ -75,6 +75,12 @@ interface Api {
     ): Row
 
     suspend fun image(id: String): ByteArray
+
+    suspend fun printPhoto(printId: String, photoId: String): ByteArray =
+        error("Print photos are unavailable.")
+
+    suspend fun uploadPhoto(printId: String, jpeg: ByteArray, key: UUID): String =
+        error("Print photos are unavailable.")
 }
 
 /** Every page of a list that is short enough to hold whole. */
@@ -99,7 +105,13 @@ class Remote(override val server: String, private val token: String) : Api {
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private suspend fun bytes(path: String, query: Query, method: String, body: Row?) =
+    private suspend fun bytes(
+        path: String,
+        query: Query,
+        method: String,
+        body: Row?,
+        photo: Pair<ByteArray, UUID>? = null,
+    ) =
         withContext(Dispatchers.IO) {
             val url =
                 base
@@ -112,7 +124,8 @@ class Remote(override val server: String, private val token: String) : Api {
                         query.forEach { (k, v) -> addQueryParameter(k, v) }
                     }
                     .build()
-            val content = body?.toString()?.toRequestBody("application/json".toMediaType())
+            val content = photo?.first?.toRequestBody("image/jpeg".toMediaType())
+                ?: body?.toString()?.toRequestBody("application/json".toMediaType())
             val request =
                 Request.Builder()
                     .url(url)
@@ -121,6 +134,7 @@ class Remote(override val server: String, private val token: String) : Api {
                         method,
                         content ?: if (method == "PUT") ByteArray(0).toRequestBody() else null,
                     )
+            if (photo != null) request.header("Idempotency-Key", photo.second.toString())
             if (
                 method == "POST" &&
                     (path in listOf("queue", "prints", "imports", "maintenance/records") ||
@@ -155,6 +169,8 @@ class Remote(override val server: String, private val token: String) : Api {
                         when {
                             response.code == 401 ->
                                 "Token rejected. Reconnect with a valid API token."
+                            response.code in listOf(404, 405) && path.endsWith("/photos") ->
+                                "Print photos are unavailable. Update PrintBench or check that this print still exists."
                             response.code in listOf(404, 405) && path.endsWith("/move") ->
                                 "Update PrintBench or move the model on desktop."
                             else ->
@@ -171,6 +187,14 @@ class Remote(override val server: String, private val token: String) : Api {
                 data
             }
         }
+
+    override suspend fun printPhoto(printId: String, photoId: String) =
+        bytes("prints/$printId/photos/$photoId", emptyMap(), "GET", null)
+
+    override suspend fun uploadPhoto(printId: String, jpeg: ByteArray, key: UUID): String {
+        val data = bytes("prints/$printId/photos", emptyMap(), "POST", null, jpeg to key)
+        return Row(data.decodeToString()).getString("id")
+    }
 
     override suspend fun image(id: String) = bytes("files/$id/thumbnail", emptyMap(), "GET", null)
 

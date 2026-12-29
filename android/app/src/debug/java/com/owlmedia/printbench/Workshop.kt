@@ -577,15 +577,29 @@ class Workshop(private val context: Context) : Api {
             }
             "prints" -> {
                 val data = row("createdAt" to date())
-                body.items("filamentUsage").firstOrNull()?.let {
-                    val s = spools.first { s -> s.id == it.str("spoolId") }
-                    val grams = it.getDouble("grams")
-                    record(
-                        s.id,
-                        (s.getDouble("remaining") - grams).coerceAtLeast(0.0),
-                        "Print logged",
-                    )
-                    data.put("filamentUsed", grams)
+                val old = prints.find { it.id == id } ?: Row()
+                body.optJSONObject("settings")?.let { patch ->
+                    val settings = Row(old.str("settings", "{}"))
+                    patch.keys().forEach { settings.put(it, patch.get(it)) }
+                    body.put("settings", settings)
+                }
+                if (body.has("fileId")) {
+                    val model = models.find { it.id == body.str("modelPublicId", old.str("modelPublicId")) }
+                    val file = model?.items("files")?.find { it.id == body.str("fileId") }
+                    body.put("file", file ?: Row.NULL)
+                }
+                val usage = if (body.has("filamentUsage")) body.items("filamentUsage") else old.items("filamentUsage")
+                if (usage.isNotEmpty()) body.put("filamentUsed", usage.sumOf { it.getDouble("grams") })
+                fun amounts(status: String, rows: List<Row>) =
+                    if (status == "in_progress") emptyMap()
+                    else rows.associate { it.str("spoolId") to it.getDouble("grams") }
+                val before = amounts(old.str("status"), old.items("filamentUsage"))
+                val after = amounts(body.str("status", old.str("status")), usage)
+                for (sid in before.keys + after.keys) {
+                    val delta = (before[sid] ?: 0.0) - (after[sid] ?: 0.0)
+                    if (delta == 0.0) continue
+                    val spool = spools.first { it.id == sid }
+                    record(sid, (spool.getDouble("remaining") + delta).coerceAtLeast(0.0), "Print logged")
                 }
                 save(prints, data)
             }

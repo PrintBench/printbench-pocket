@@ -1,5 +1,8 @@
 {
-  "shared": [],
+  "shared": [
+    "Attach photos to a saved print and view them in Pocket without signing in again on supported servers.",
+    "Record notes, ratings, timing, filament and slicer settings, and usage across multiple spools."
+  ],
   "ios": [],
   "android": []
 }
