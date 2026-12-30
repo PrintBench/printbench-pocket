@@ -40,6 +40,8 @@ class AccessTest {
         ui.onNodeWithText("Helix vase").performClick()
         listOf("Edit model", "Add to queue", "Move model", "Delete model", "Unlike", "Log print")
             .forEach { ui.onNodeWithText(it).assertDoesNotExist() }
+        ui.onNodeWithContentDescription("Unlike").assertDoesNotExist()
+        ui.onNodeWithContentDescription("More actions").assertDoesNotExist()
         ui.onNodeWithText("Queue").performClick()
         ui.onNodeWithContentDescription("New request").assertDoesNotExist()
         ui.onNodeWithText("Helix vase").performClick()
@@ -48,6 +50,7 @@ class AccessTest {
         ui.onNodeWithText("Filaments").performClick()
         ui.onNodeWithText("Permission needed").assertIsDisplayed()
         ui.onNodeWithText("Printers").performClick()
+        ui.onNodeWithText("Printing").assertDoesNotExist()
         ui.onNodeWithText("Studio MK4S").performClick()
         ui.onNodeWithText("Printer status requires printer:send access.").assertExists()
         ui.onNodeWithText("Refresh").assertDoesNotExist()

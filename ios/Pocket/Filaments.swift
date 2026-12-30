@@ -30,27 +30,36 @@ struct Filaments: View {
   @State private var pending: Removal?
   @EnvironmentObject var bench: Bench
   var body: some View {
-    Feed(path: "filaments") { (items: [Filament]) in
+    Feed(path: "filaments", panels: true) { (items: [Filament]) in
       ForEach(items) { item in
         NavigationLink {
           Inventory(item: item)
         } label: {
           HStack(spacing: 14) {
-            Circle().stroke(item.color, lineWidth: 11).frame(width: 27, height: 27).padding(7)
-              .background(.secondary.opacity(0.12), in: Circle())
+            ZStack {
+              Circle().fill(item.color.gradient)
+              ForEach(0..<6) { turn in
+                Circle().strokeBorder(.black.opacity(0.12), lineWidth: 0.6)
+                  .padding(CGFloat(turn) * 2)
+              }
+              Circle().fill(Color.panel).frame(width: 14, height: 14)
+                .overlay { Circle().strokeBorder(Color.ink.opacity(0.2), lineWidth: 2) }
+            }.frame(width: 42, height: 42).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
-              Text(item.name).font(.headline)
+              Text(item.name).font(.body.weight(.semibold))
               Text(
                 [item.brand, item.material, item.stock].compactMap { $0 }.joined(separator: " · ")
-              ).font(.caption).foregroundStyle(.secondary)
+              ).font(.footnote).foregroundStyle(Color.muted)
             }
-            Spacer()
+            Spacer(minLength: 0)
             // "0 g" would read as an empty spool rather than none at all.
             if item.spoolCount > 0 {
-              Text("\(item.remaining.formatted()) g").font(.subheadline.monospacedDigit())
+              Text("\(item.remaining.formatted()) g").font(
+                .subheadline.weight(.medium).monospacedDigit())
             }
-          }.padding(.vertical, 6)
-        }.swipeToDelete(.filament(item), pending: $pending, permitted: bench.can("filament:write"))
+          }
+        }.workshopRow().swipeToDelete(
+          .filament(item), pending: $pending, permitted: bench.can("filament:write"))
       }
     }.confirmRemoval($pending).toolbar {
       if bench.can("filament:write") {
@@ -66,7 +75,7 @@ struct Filaments: View {
             Label("Enter manually", systemImage: "pencil")
           }
         } label: {
-          Text("Add filament")
+          Label("Add filament", systemImage: "plus")
         }
       }
     }.sheet(item: $mode) { choice in
@@ -97,7 +106,7 @@ struct Inventory: View {
           VStack(alignment: .leading, spacing: 9) {
             HStack {
               Text(spool.name).font(.headline)
-              if spool.lowStock { Badge(text: "Low stock", color: .orange) }
+              if spool.lowStock { Badge(text: "Low stock", color: .warning) }
             }
             ProgressView(
               value: min(spool.remaining, spool.nominalWeight), total: spool.nominalWeight

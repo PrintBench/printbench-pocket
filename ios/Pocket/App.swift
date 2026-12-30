@@ -29,17 +29,34 @@ import SwiftUI
 }
 
 extension Color {
-  static let bench = Color(red: 0.12, green: 0.65, blue: 0.77)
-  static let ocean = LinearGradient(
-    colors: [Color(red: 0.11, green: 0.5, blue: 0.86), Color(red: 0.17, green: 0.75, blue: 0.61)],
-    startPoint: .bottomLeading, endPoint: .topTrailing)
+  static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
+    Color(
+      uiColor: UIColor { traits in
+        let hex = traits.userInterfaceStyle == .dark ? dark : light
+        return UIColor(
+          red: CGFloat(hex >> 16) / 255, green: CGFloat((hex >> 8) & 255) / 255,
+          blue: CGFloat(hex & 255) / 255, alpha: 1)
+      })
+  }
+  static let bench = adaptive(0x007B94, 0x33D4EC)
+  static let canvas = adaptive(0xF8F9FA, 0x0C1118)
+  static let panel = adaptive(0xFFFFFF, 0x141A22)
+  static let ink = adaptive(0x1B2026, 0xF0F3F7)
+  static let muted = adaptive(0x626C78, 0xA4ACB6)
+  static let rule = adaptive(0xDCE1E6, 0x29303A)
+  static let inset = adaptive(0xF2F4F6, 0x202833)
+  static let highlight = adaptive(0xDBF4FC, 0x0C333C)
+  static let positive = adaptive(0x147344, 0x63DB99)
+  static let warning = adaptive(0x94520A, 0xFFBE60)
+  static let critical = adaptive(0xBE3041, 0xFF8892)
 }
+
 struct Brand: View {
   var body: some View {
-    HStack {
-      Image("Mark").resizable().frame(width: 38, height: 38)
-      (Text("Print") + Text("Bench").foregroundColor(.bench)).font(.title2.bold())
-      Text("Pocket").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+    HStack(spacing: 7) {
+      Image("Mark").resizable().frame(width: 30, height: 30)
+      Text("PrintBench").font(.title3.weight(.semibold)).tracking(-0.5)
+      Text("Pocket").font(.subheadline).foregroundStyle(Color.muted)
     }
   }
 }
@@ -83,9 +100,9 @@ struct Dashboard: View {
   }()
   var body: some View {
     TabView(selection: $tab) {
-      section("Models", "square.grid.2x2", "model:read", 0) { Models() }
-      section("Queue", "list.bullet.rectangle", "queue:read", 1) { QueueScreen() }
-      section("Filaments", "circle.hexagongrid", "filament:read", 2) { Filaments() }
+      section("Models", "cube", "model:read", 0) { Models() }
+      section("Queue", "list.clipboard", "queue:read", 1) { QueueScreen() }
+      section("Filaments", "circle.circle", "filament:read", 2) { Filaments() }
       section("Prints", "clock.arrow.circlepath", "print:read", 3) { History() }
       section("Printers", "printer", "printer:read", 4) { Printers() }
         .badge(bench.maintenanceDue)
@@ -93,8 +110,11 @@ struct Dashboard: View {
       NavigationStack {
         List {
           Section {
-            Brand()
-            Text(bench.account.user.name)
+            VStack(alignment: .leading, spacing: 12) {
+              Brand()
+              Label(bench.account.user.name, systemImage: "person.crop.circle")
+                .font(.body.weight(.medium))
+            }.padding(.vertical, 6)
             if bench.api.isDemo {
               Text(
                 "Demo workshop · Changes reset when you relaunch. No server or printer is connected."
@@ -118,7 +138,11 @@ struct Dashboard: View {
             }
           }
           Section("Token access") {
-            ForEach(bench.account.token.scopes, id: \.self) { Text($0).font(.body.monospaced()) }
+            TagLayout {
+              ForEach(bench.account.token.scopes, id: \.self) { scope in
+                Badge(label: scope, color: .muted).monospaced()
+              }
+            }.padding(.vertical, 6)
           }
           if !bench.api.isDemo {
             Action("Disconnect", role: .destructive) {
@@ -157,8 +181,10 @@ struct Dashboard: View {
             account = true
           } label: {
             HStack(spacing: 5) {
-              Image("Mark").resizable().frame(width: 32, height: 32)
-              if bench.api.isDemo { Badge(text: "Demo") }
+              Image("Mark").resizable().frame(width: 26, height: 26)
+              if bench.api.isDemo {
+                Text("Demo").font(.caption.weight(.semibold)).foregroundStyle(Color.bench)
+              }
             }
           }.accessibilityLabel("Connection")
         }

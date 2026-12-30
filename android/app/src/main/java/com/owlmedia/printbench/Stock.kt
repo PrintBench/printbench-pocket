@@ -11,6 +11,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.*
 import kotlin.math.roundToInt
 import kotlinx.coroutines.*
@@ -20,7 +22,7 @@ val Row.spoolName
 private val Row.tint
     get() =
         runCatching { Color(android.graphics.Color.parseColor(str("colorHex"))) }
-            .getOrDefault(bench)
+            .getOrDefault(Color(0xff007b94))
 
 private fun Row.grams(key: String = "remaining") = str(key, "0").removeSuffix(".0") + " g"
 
@@ -41,13 +43,20 @@ fun Row.suggestion(type: String): String {
 fun Bench.Filaments() {
     val edit = can("filament:write")
     var menu by remember { mutableStateOf(false) }
-    Screen {
+    Screen(actions = {
         if (edit) {
-            Box(Modifier.padding(horizontal = 16.dp)) {
-                TextButton(onClick = { menu = true }) {
-                    Icon(Icons.Outlined.Add, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Add filament")
+            Box {
+                if (LocalDensity.current.fontScale > 1.1f) {
+                    Glyph(Icons.Outlined.Add, "Add filament") { menu = true }
+                } else {
+                    TextButton(
+                        onClick = { menu = true },
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Add filament", fontSize = 13.sp)
+                    }
                 }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(
@@ -67,16 +76,26 @@ fun Bench.Filaments() {
                 }
             }
         }
+    }) {
         Feed("filaments") { f ->
             Swipe(edit, { remove("filaments/${f.id}", f.name, false) }) {
                 LinkRow({ open(f.name) { Inventory(f) } }) {
                     Bar {
-                        Box(
-                            Modifier.size(41.dp)
-                                .background(muted.copy(.12f), CircleShape)
-                                .padding(2.dp)
-                                .border(11.dp, f.tint, CircleShape)
-                        )
+                        val centre = panel
+                        Canvas(Modifier.size(42.dp)) {
+                            drawCircle(f.tint)
+                            val sheen = listOf(Color.White.copy(.20f), Color.Black.copy(.12f))
+                            drawCircle(Brush.linearGradient(sheen))
+                            repeat(6) { turn ->
+                                drawCircle(
+                                    Color.Black.copy(.12f),
+                                    size.minDimension / 2 - (turn * 2).dp.toPx(),
+                                    style = Stroke(.6.dp.toPx()),
+                                )
+                            }
+                            drawCircle(centre, 7.dp.toPx())
+                            drawCircle(Color.Black.copy(.2f), 6.dp.toPx(), style = Stroke(2.dp.toPx()))
+                        }
                         val count = f.optInt("spoolCount")
                         Column(
                             Modifier.weight(1f),

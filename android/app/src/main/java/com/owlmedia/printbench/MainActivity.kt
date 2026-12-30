@@ -31,7 +31,7 @@ val tabs = listOf("Models", "Queue", "Filaments", "Prints", "Printers")
 val areas = listOf("model", "queue", "filament", "print", "printer")
 private val icons =
     with(Icons.Outlined) {
-        listOf(GridView, Icons.AutoMirrored.Outlined.ListAlt, Grain, History, Print)
+        listOf(ViewInAr, Icons.AutoMirrored.Outlined.ListAlt, Album, History, Print)
     }
 
 class MainActivity : ComponentActivity() {
@@ -50,20 +50,33 @@ fun Pocket() {
     val colors =
         if (isSystemInDarkTheme())
             darkColorScheme(
-                primary = bench,
-                background = Color.Black,
-                surface = Color(0xff1c1c1e),
-                onSurfaceVariant = Color(0xffacacb1),
+                primary = Color(0xff33d4ec),
+                primaryContainer = Color(0xff0c333c),
+                onPrimary = Color(0xff0c1118),
+                background = Color(0xff0c1118),
+                surface = Color(0xff141a22),
+                surfaceVariant = Color(0xff202833),
+                onSurface = Color(0xfff0f3f7),
+                onBackground = Color(0xfff0f3f7),
+                onSurfaceVariant = Color(0xffa4acb6),
+                outlineVariant = Color(0xff29303a),
+                error = Color(0xffff8892),
             )
         else
             lightColorScheme(
-                primary = bench,
-                background = Color(0xfff2f2f7),
+                primary = Color(0xff007b94),
+                primaryContainer = Color(0xffdbf4fc),
+                background = Color(0xfff8f9fa),
                 surface = Color.White,
-                onSurfaceVariant = Color(0xff67676d),
+                surfaceVariant = Color(0xfff2f4f6),
+                onSurface = Color(0xff1b2026),
+                onBackground = Color(0xff1b2026),
+                onSurfaceVariant = Color(0xff626c78),
+                outlineVariant = Color(0xffdce1e6),
+                error = Color(0xffbe3041),
             )
     MaterialTheme(colorScheme = colors) {
-        Surface(Modifier.fillMaxSize(), color = if (session == null) panel else colors.background) {
+        Surface(Modifier.fillMaxSize(), color = colors.background) {
             Box(
                 Modifier.safeDrawingPadding().imePadding(),
                 contentAlignment = Alignment.TopCenter,
@@ -130,22 +143,27 @@ fun Bench.Dashboard() {
                 }
             }
         }
+        HorizontalDivider(color = rule)
         Row(
-            wide.background(panel).padding(vertical = 4.dp),
+            wide.background(panel).padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEachIndexed { i, title ->
                 val color = if (tab == i) bench else muted
                 Column(
                     Modifier.weight(1f)
+                        .padding(horizontal = 2.dp)
+                        .clip(rounded)
+                        .background(if (tab == i) highlight else Color.Transparent)
                         .semantics { selected = tab == i }
                         .clickable { if (tab == i) stack.clear() else tab = i }
                         .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     BadgedBox({ if (i == tabs.lastIndex) MaintenanceCount() }) {
-                        Icon(icons[i], null, Modifier.size(25.dp), tint = color)
+                        Icon(icons[i], null, Modifier.size(23.dp), tint = color)
                     }
+                    Spacer(Modifier.height(3.dp))
                     Text(title, color = color, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 1)
                 }
             }
@@ -187,7 +205,10 @@ fun Bench.Account() {
         Form {
             Section {
                 Brand()
-                Text(user)
+                Bar {
+                    Icon(Icons.Outlined.AccountCircle, null, tint = muted)
+                    Text(user)
+                }
                 Caption(
                     if (api.demo)
                         "Demo workshop · Changes reset when you relaunch. No server or printer is connected."
@@ -201,8 +222,13 @@ fun Bench.Account() {
                 }
             }
             Section("Token access") {
-                scopes.forEach {
-                    Text(it, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    scopes.forEach {
+                        Text(it, Modifier.background(muted.copy(.1f), CircleShape).padding(8.dp, 3.dp),
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            fontSize = 12.sp, lineHeight = 16.sp, color = muted)
+                    }
                 }
             }
             Action(if (api.demo) "Set up my server" else "Disconnect", danger = !api.demo) {
@@ -309,8 +335,8 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
                         "Connect your account",
                         "You’re connected",
                     )[step],
-                    fontSize = 34.sp,
-                    lineHeight = 39.sp,
+                    fontSize = 32.sp,
+                    lineHeight = 37.sp,
                     letterSpacing = (-.8).sp,
                     fontWeight = Bold,
                 )
@@ -326,14 +352,16 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
                 )
                 when (step) {
                     0 -> {
-                        Heading("What you’ll need")
-                        Bar {
-                            Icon(Icons.Outlined.Dns, null, tint = bench)
-                            Text("Your PrintBench server address")
-                        }
-                        Bar {
-                            Icon(Icons.Outlined.Key, null, tint = bench)
-                            Text("A personal API token")
+                        Section {
+                            Heading("What you’ll need")
+                            Bar {
+                                WorkshopIcon(Icons.Outlined.Dns, bench)
+                                Text("Your PrintBench server address", fontSize = 15.sp)
+                            }
+                            Bar {
+                                WorkshopIcon(Icons.Outlined.Key, bench)
+                                Text("A personal API token", fontSize = 15.sp)
+                            }
                         }
                     }
                     1 -> {
@@ -391,7 +419,7 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
                 .padding(vertical = 12.dp)
                 .heightIn(min = 55.dp)
                 .clip(rounded)
-                .background(Brush.horizontalGradient(listOf(Color(0xff0563c2), Color(0xff007d87))))
+                .background(bench)
                 .clickable(!busy) {
                     attempt {
                         when (step) {
@@ -416,7 +444,7 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
                 else
                     listOf("Get started", "Continue", "Verify connection", "Open PrintBench")[
                         step] + "  →",
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onPrimary,
                 fontWeight = Bold,
             )
         }
@@ -439,14 +467,14 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
 
 @Composable
 private fun Plate() {
-    Box(wide.aspectRatio(1.41f).clip(RoundedCornerShape(24.dp))) {
+    val colors = if (isSystemInDarkTheme()) listOf(Color(0xff192733), Color(0xff112028))
+        else listOf(Color(0xfff2f6f7), Color(0xffd7e7e9))
+    val grid = muted.copy(.38f)
+    val plateFill = panel.copy(.42f)
+    val edge = bench.copy(.7f)
+    Box(wide.aspectRatio(1.65f).benchPanel()) {
         Canvas(Modifier.fillMaxSize()) {
-            drawRect(
-                Brush.radialGradient(
-                    listOf(Color(0xff0a4a5e), Color(0xff09121d)),
-                    radius = 200.dp.toPx(),
-                )
-            )
+            drawRect(Brush.verticalGradient(colors))
             fun point(x: Float, y: Float) =
                 Offset(
                     size.width * (.5f + (x - y) * .215f),
@@ -454,8 +482,8 @@ private fun Plate() {
                 )
             for (i in -16..16) {
                 val t = i / 8f
-                drawLine(Color.Cyan.copy(.2f), point(t, -2f), point(t, 2f), .6.dp.toPx())
-                drawLine(Color.Cyan.copy(.2f), point(-2f, t), point(2f, t), .6.dp.toPx())
+                drawLine(grid, point(t, -2f), point(t, 2f), .6.dp.toPx())
+                drawLine(grid, point(-2f, t), point(2f, t), .6.dp.toPx())
             }
             val plate =
                 Path().apply {
@@ -465,17 +493,17 @@ private fun Plate() {
                         }
                     close()
                 }
-            drawPath(plate, Color.Cyan.copy(.08f))
+            drawPath(plate, plateFill)
             drawPath(
                 plate,
-                Color.Cyan.copy(.6f),
+                edge,
                 style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()),
             )
         }
         Image(
             painterResource(R.drawable.vase),
             null,
-            Modifier.align(Alignment.TopCenter).fillMaxHeight(.87f),
+            Modifier.align(Alignment.Center).fillMaxHeight(.81f).offset(y = (-6).dp),
         )
     }
 }

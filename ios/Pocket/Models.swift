@@ -12,6 +12,13 @@ struct Model: Decodable, Identifiable {
   var size: String {
     totalSize.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "Unknown"
   }
+  var location: String {
+    let folder = path ?? "Root"
+    // Many model folders repeat the title directly above this line.
+    let parent = folder.hasSuffix("/" + name) ? String(folder.dropLast(name.count + 1)) : folder
+    return "\(libraryName) · \(parent)"
+  }
+  var fileSummary: String { "\(fileCount) \(fileCount == 1 ? "file" : "files") · \(size)" }
   var memberships: String { (collections ?? []).map(\.name).joined(separator: ", ") }
   let fileCount: Int
   let notes: String?
@@ -30,34 +37,83 @@ struct Part: Decodable, Identifiable {
     case suffix = "extension"
   }
 }
-struct Thumbnail: View {
+private struct Thumbnail: View {
   @EnvironmentObject var bench: Bench
-  let id: String?
+  let model: Model
+  var detail = false
   @State private var image: UIImage?
+
+  // Keep each model's backdrop stable when filtering or reordering the gallery.
+  private static let palette: [Color] = [
+    .adaptive(0xD6E9E6, 0x17393D), .adaptive(0xE4E9D9, 0x283328),
+    .adaptive(0xEFDFD6, 0x3F302E), .adaptive(0xE6E3D5, 0x363428),
+    .adaptive(0xE4DFEF, 0x302C44), .adaptive(0xEBE4D5, 0x393328),
+    .adaptive(0xD9E5F1, 0x233447),
+  ]
+  private var backdrop: Color {
+    Self.palette[model.id.utf8.reduce(0) { $0 + Int($1) } % Self.palette.count]
+  }
+
   var body: some View {
-    ZStack {
-      RoundedRectangle(cornerRadius: 12).fill(Color.secondary.opacity(0.09))
-      if let image {
-        Image(uiImage: image).resizable().scaledToFit()
-      } else {
-        Image(systemName: "cube").font(.largeTitle).foregroundStyle(Color.ocean)
+    backdrop.aspectRatio(detail ? 1.45 : 4 / 3, contentMode: .fit)
+      .overlay {
+        LinearGradient(
+          colors: [.white.opacity(0.18), .clear], startPoint: .topLeading,
+          endPoint: .bottomTrailing)
+        if let image {
+          Image(uiImage: image).resizable().scaledToFit().padding(detail ? 16 : 9)
+            .shadow(color: .black.opacity(0.10), radius: 5, y: 4)
+            .accessibilityHidden(true)
+        } else {
+          Image(systemName: "cube").font(.largeTitle).foregroundStyle(Color.muted)
+        }
       }
-    }.aspectRatio(1.25, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 12))
-      .task(id: id) {
+      .overlay(alignment: .bottomTrailing) {
+        if let ext = model.files?.first?.suffix, !ext.isEmpty {
+          Text(ext.uppercased()).font(.caption2.monospaced().weight(.medium))
+            .foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 3)
+            .background(.black.opacity(0.50), in: RoundedRectangle(cornerRadius: 4)).padding(8)
+        }
+      }
+      .task(id: model.thumbnailFileId) {
         image = nil
-        if let id, let bytes = try? await bench.api.data("files/\(id)/thumbnail"), !Task.isCancelled
+        if let id = model.thumbnailFileId,
+          let bytes = try? await bench.api.data("files/\(id)/thumbnail"), !Task.isCancelled
         {
           image = UIImage(data: bytes)
         }
       }
   }
 }
-private struct CardLabel: LabelStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    HStack(spacing: 6) {
-      configuration.icon.frame(width: 14)
-      configuration.title
-    }
+
+private struct ModelCard: View {
+  let model: Model
+  @Environment(\.dynamicTypeSize) private var type
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Thumbnail(model: model)
+        .overlay(alignment: .topLeading) {
+          if model.liked == true {
+            Image(systemName: "heart.fill").font(.caption).foregroundStyle(Color.critical)
+              .padding(6).background(Color.panel, in: Circle()).padding(8).accessibilityLabel(
+                "Liked")
+          }
+        }
+      VStack(alignment: .leading, spacing: 5) {
+        Text(model.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+        Text(model.location).truncationMode(.middle)
+        Label(
+          model.creator?.name ?? (model.creatorId == nil ? "Unassigned" : "See details"),
+          systemImage: "person")
+        Label(
+          model.collections == nil
+            ? "See details"
+            : model.memberships.isEmpty ? "No collection" : model.memberships,
+          systemImage: "square.stack")
+        Label(model.fileSummary, systemImage: "doc.on.doc").monospacedDigit()
+      }.font(.caption).foregroundStyle(Color.muted).labelStyle(CardLabel())
+        .lineLimit(type.isAccessibilitySize ? nil : 1).padding(11)
+    }.benchPanel()
   }
 }
 
@@ -80,6 +136,7 @@ private enum ModelGroup: Hashable {
 }
 
 struct Models: View {
+  @ScaledMetric(relativeTo: .body) private var cardWidth: CGFloat = 145
   private let group: ModelGroup?
   init() { group = nil }
   fileprivate init(group: ModelGroup) { self.group = group }
@@ -132,38 +189,17 @@ struct Models: View {
   private var grid: some View {
     Feed(
       path: term.isEmpty ? (liked ? "me/likes" : "models") : "search",
-      query: group?.query ?? (term.isEmpty ? [:] : ["q": term])
+      query: group?.query ?? (term.isEmpty ? [:] : ["q": term]), panels: true
     ) { (models: [Model]) in
       LazyVGrid(
-        columns: [GridItem(.adaptive(minimum: 145), spacing: 14)], alignment: .leading, spacing: 16
+        columns: [GridItem(.adaptive(minimum: min(cardWidth, 285)), spacing: 12)],
+        alignment: .leading, spacing: 12
       ) {
         ForEach(models) { model in
           Button {
             selection = model.id
           } label: {
-            VStack(alignment: .leading, spacing: 6) {
-              Thumbnail(id: model.thumbnailFileId)
-              HStack(spacing: 4) {
-                Text(model.name).font(.subheadline.bold()).lineLimit(1)
-                Spacer(minLength: 0)
-              }
-              VStack(alignment: .leading, spacing: 4) {
-                Label(model.libraryName, systemImage: "books.vertical")
-                Label(model.path ?? "Root", systemImage: "folder").truncationMode(.middle)
-                Label(
-                  model.creator?.name ?? (model.creatorId == nil ? "Unassigned" : "See details"),
-                  systemImage: "person")
-                Label(
-                  model.collections == nil
-                    ? "See details"
-                    : model.memberships.isEmpty ? "No collection" : model.memberships,
-                  systemImage: "square.stack")
-                Text("\(model.size) · \(model.fileCount) \(model.fileCount == 1 ? "file":"files")")
-                  .monospacedDigit()
-              }.labelStyle(CardLabel()).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }.padding(9).background(
-              Color(uiColor: .secondarySystemGroupedBackground),
-              in: RoundedRectangle(cornerRadius: 16))
+            ModelCard(model: model)
           }.buttonStyle(.plain)
             .contextMenu {
               ModelActions(
@@ -176,43 +212,8 @@ struct Models: View {
                   }))
             }
         }
-      }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+      }.panelRow()
     }.id(term + "|" + String(liked))
-  }
-}
-
-private struct TagLayout: Layout {
-  private let spacing: CGFloat = 6
-
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    let frames = frames(for: subviews, width: proposal.width ?? .infinity)
-    return CGSize(width: frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
-  }
-
-  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-    for (view, frame) in zip(subviews, frames(for: subviews, width: bounds.width)) {
-      view.place(
-        at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
-        anchor: .topLeading, proposal: ProposedViewSize(frame.size))
-    }
-  }
-
-  private func frames(for subviews: Subviews, width: CGFloat) -> [CGRect] {
-    var x: CGFloat = 0
-    var y: CGFloat = 0
-    var rowHeight: CGFloat = 0
-    return subviews.map { view in
-      let size = view.sizeThatFits(ProposedViewSize(width: width.isFinite ? width : nil, height: nil))
-      if x > 0 && x + size.width > width {
-        x = 0
-        y += rowHeight + spacing
-        rowHeight = 0
-      }
-      let frame = CGRect(origin: CGPoint(x: x, y: y), size: size)
-      x += size.width + spacing
-      rowHeight = max(rowHeight, size.height)
-      return frame
-    }
   }
 }
 
@@ -222,45 +223,46 @@ struct ModelScreen: View {
   @EnvironmentObject var bench: Bench
   let id: String
   @State private var actionModel: Model?
+  @State private var logging = false
+  @State private var editing = false
   var body: some View {
-    Detail(path: "models/" + id) { (model: Model) in
-      Section {
-        Thumbnail(id: model.thumbnailFileId)
-        Text(model.name).font(.title2.bold())
-        Text(
-          "\(model.fileCount) \(model.fileCount==1 ? "file":"files") · \(model.printCount ?? 0) prints"
-        ).foregroundStyle(
-          .secondary)
-        if let tags = model.tags, !tags.isEmpty {
-          TagLayout {
-            ForEach(tags.indices, id: \.self) { index in
-              Text(tags[index]).font(.caption.bold()).foregroundStyle(Color.bench)
-                .padding(.horizontal, 9).padding(.vertical, 4)
-                .background(Color.bench.opacity(0.12), in: Capsule())
-                .fixedSize(horizontal: false, vertical: true)
+    Detail(path: "models/" + id, topMargin: 0) { (model: Model) in
+      VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 0) {
+          Thumbnail(model: model, detail: true)
+            .overlay(alignment: .topTrailing) {
+              if bench.can("like:write") {
+                let liked = model.liked == true
+                Action(liked ? "Unlike" : "Like", symbol: liked ? "heart.fill" : "heart") {
+                  try await bench.write("models/" + id + "/like", method: liked ? "DELETE" : "PUT")
+                }.labelStyle(.iconOnly).buttonStyle(.borderless)
+                  .foregroundStyle(liked ? Color.critical : .ink)
+                  .frame(width: 44, height: 44).background(Color.panel, in: Circle()).padding(10)
+              }
             }
-          }
-        }
-        if let notes = model.notes, !notes.isEmpty { Text(notes) }
+          VStack(alignment: .leading, spacing: 9) {
+            Text(model.name).font(.title2.weight(.semibold)).tracking(-0.4)
+            let count = model.printCount ?? 0
+            Text("\(model.fileSummary) · \(count) \(count == 1 ? "print" : "prints")")
+              .font(.subheadline).foregroundStyle(Color.muted)
+            if let tags = model.tags, !tags.isEmpty {
+              TagLayout {
+                ForEach(tags.indices, id: \.self) { index in
+                  Badge(label: tags[index], color: .muted)
+                }
+              }
+            }
+            if let notes = model.notes, !notes.isEmpty {
+              Text(notes).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+            }
+          }.padding(16)
+        }.benchPanel()
+        TagLayout {
+          actions(model)
+        }.font(.subheadline.weight(.medium)).labelStyle(CardLabel())
       }
-      Section {
-        if bench.can("like:write") {
-          Action(model.liked == true ? "Unlike" : "Like") {
-            try await bench.write(
-              "models/" + id + "/like", method: model.liked == true ? "DELETE" : "PUT")
-          }
-        }
-        ModelActions(
-          model: model,
-          action: Binding(
-            get: { action },
-            set: {
-              actionModel = model
-              action = $0
-            }))
-        if bench.can("print:write") { NavigationLink("Log print") { PrintEditor(model: model) } }
-        if bench.can("model:write") { NavigationLink("Edit model") { ModelEditor(model: model) } }
-      }
+      // Keep the actions clear of the grouped list's rounded section mask.
+      .padding(.vertical, 12).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
       Section("Details") {
         LabeledContent("Library", value: model.libraryName)
         LabeledContent("Folder", value: model.path ?? "Root").textSelection(.enabled)
@@ -310,7 +312,55 @@ struct ModelScreen: View {
       }
     }.sheet(item: $action) { operation in
       OperationSheet(operation: operation, model: actionModel, deleted: { dismiss() })
+    }.navigationDestination(isPresented: $logging) {
+      if let actionModel { PrintEditor(model: actionModel) }
+    }.navigationDestination(isPresented: $editing) {
+      if let actionModel { ModelEditor(model: actionModel) }
     }.pocketTitle("Model")
+  }
+
+  @ViewBuilder private func actions(_ model: Model) -> some View {
+    if bench.can("queue:write") {
+      Button {
+        actionModel = model
+        action = .queue
+      } label: {
+        Label("Add to queue", systemImage: "plus").padding(.horizontal, 12)
+          .frame(minHeight: 44).foregroundStyle(.white)
+          .background(Color.adaptive(0x007B94, 0x006C82), in: RoundedRectangle(cornerRadius: 10))
+      }.buttonStyle(.borderless)
+    }
+    if bench.can("print:write") {
+      Button {
+        actionModel = model
+        logging = true
+      } label: {
+        Label("Log print", systemImage: "printer").padding(.horizontal, 12)
+          .frame(minHeight: 44).foregroundStyle(Color.ink).benchPanel()
+      }.buttonStyle(.borderless)
+    }
+    if bench.can("model:write") || bench.can("model:delete") {
+      Menu {
+        if bench.can("model:write") {
+          Button {
+            actionModel = model
+            editing = true
+          } label: {
+            Label("Edit model", systemImage: "pencil")
+          }
+        }
+        ModelActions(
+          model: model,
+          action: Binding(
+            get: { action },
+            set: {
+              actionModel = model; action = $0
+            }), includeQueue: false)
+      } label: {
+        Label("More actions", systemImage: "ellipsis").labelStyle(.iconOnly)
+          .frame(width: 44, height: 44).benchPanel()
+      }.buttonStyle(.borderless)
+    }
   }
 }
 struct ModelEditor: View {

@@ -48,9 +48,9 @@ struct MaintenanceTask: Decodable, Identifiable {
   }
   var tint: Color {
     switch status {
-    case "due": .red
-    case "soon": .orange
-    case "ok": .green
+    case "due": .critical
+    case "soon": .warning
+    case "ok": .positive
     default: .secondary
     }
   }
@@ -136,21 +136,18 @@ struct MaintenanceNotice: View {
   }
   var body: some View {
     if !bench.scheduledMaintenance.isEmpty {
-      Section {
-        NavigationLink {
-          MaintenanceScreen()
-        } label: {
-          Label {
-            VStack(alignment: .leading, spacing: 2) {
-              Text("Maintenance")
-              Text(detail).font(.subheadline)
-                .foregroundStyle(bench.maintenanceDue > 0 ? Color.red : .secondary)
-            }
-          } icon: {
-            Image(systemName: "wrench.and.screwdriver")
+      NavigationLink {
+        MaintenanceScreen()
+      } label: {
+        HStack(spacing: 12) {
+          let tint: Color = bench.maintenanceDue > 0 ? .critical : .bench
+          WorkshopIcon(symbol: "wrench.and.screwdriver", tint: tint)
+          VStack(alignment: .leading, spacing: 3) {
+            Text("Maintenance").font(.body.weight(.semibold))
+            Text(detail).font(.footnote).foregroundStyle(tint)
           }
-        }.accessibilityIdentifier("maintenance")
-      }
+        }
+      }.workshopRow().accessibilityIdentifier("maintenance")
     }
   }
 }

@@ -6,14 +6,12 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -21,6 +19,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight.Companion.Bold
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -28,10 +28,19 @@ import java.net.URI
 import kotlinx.coroutines.*
 
 @Composable
-private fun Bench.Thumbnail(model: Row) {
+private fun Bench.Thumbnail(model: Row, detail: Boolean = false) {
+    val dark = isSystemInDarkTheme()
+    val palette = remember(dark) {
+        if (dark)
+            listOf(0xff17393d, 0xff283328, 0xff3f302e, 0xff363428, 0xff302c44, 0xff393328, 0xff233447)
+        else
+            listOf(0xffd6e9e6, 0xffe4e9d9, 0xffefdfd6, 0xffe6e3d5, 0xffe4dfef, 0xffebe4d5, 0xffd9e5f1)
+    }
+    val tint = Color(palette[model.id.toByteArray().sumOf { it.toInt() and 255 } % palette.size])
     val id = model.str("thumbnailFileId")
     val bitmap by
         produceState<ImageBitmap?>(null, id) {
+            value = null
             if (id.isNotBlank())
                 value =
                     withContext(Dispatchers.IO) {
@@ -44,16 +53,38 @@ private fun Bench.Thumbnail(model: Row) {
                     }
         }
     Box(
-        wide.aspectRatio(1.25f).clip(RoundedCornerShape(12.dp)).background(muted.copy(.09f)),
+        wide.aspectRatio(if (detail) 1.45f else 4f / 3)
+            .background(tint)
+            .background(Brush.linearGradient(listOf(Color.White.copy(.18f), Color.Transparent))),
         contentAlignment = Alignment.Center,
     ) {
-        bitmap?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+        bitmap?.let {
+            Image(
+                it, null, Modifier.fillMaxSize().padding(if (detail) 16.dp else 9.dp),
+                contentScale = ContentScale.Fit,
+            )
+        }
             ?: Icon(
                 Icons.Outlined.ViewInAr,
                 null,
                 Modifier.size(36.dp).testTag("thumbnail-placeholder"),
-                tint = bench,
+                tint = muted,
             )
+        val format = model.optJSONArray("files")?.optJSONObject(0).str("extension")
+        if (format.isNotBlank())
+            Text(
+                format.uppercase(),
+                Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                    .background(Color.Black.copy(.50f), RoundedCornerShape(4.dp)).padding(6.dp, 3.dp),
+                color = Color.White,
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                fontFamily = FontFamily.Monospace,
+            )
+        if (!detail && model.optBoolean("liked"))
+            Icon(Icons.Outlined.Favorite, "Liked",
+                Modifier.align(Alignment.TopStart).padding(8.dp).background(panel, CircleShape)
+                    .padding(6.dp).size(14.dp), tint = critical)
     }
 }
 
@@ -77,7 +108,7 @@ private fun Meta(icon: ImageVector?, value: String) {
             color = muted,
             fontSize = 12.sp,
             lineHeight = 15.sp,
-            maxLines = 1,
+            maxLines = if (LocalDensity.current.fontScale > 1.3f) Int.MAX_VALUE else 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -100,25 +131,21 @@ fun Bench.Models(group: Query = emptyMap()) {
         Feed(path, if (term.isEmpty()) group else mapOf("q" to term), grid = true) { m ->
             var menu by remember { mutableStateOf(false) }
             Column(
-                wide
-                    .clip(rounded)
-                    .background(panel)
-                    .combinedClickable(onLongClick = { menu = true }, onClick = { model(m.id) })
-                    .padding(9.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                wide.benchPanel()
+                    .combinedClickable(onLongClick = { menu = true }, onClick = { model(m.id) }),
             ) {
                 Thumbnail(m)
-                Text(
-                    m.name,
-                    fontWeight = Bold,
-                    fontSize = 15.sp,
-                    lineHeight = 18.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Meta(Icons.AutoMirrored.Outlined.LibraryBooks, m.str("libraryName"))
-                    Meta(Icons.Outlined.Folder, m.str("path", "Root"))
+                Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(
+                        m.name,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        lineHeight = 19.sp,
+                        maxLines = if (LocalDensity.current.fontScale > 1.3f) Int.MAX_VALUE else 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val folder = m.str("path", "Root").removeSuffix("/${m.name}")
+                    Meta(null, "${m.str("libraryName")} · $folder")
                     Meta(
                         Icons.Outlined.Person,
                         m.optJSONObject("creator")
@@ -127,12 +154,9 @@ fun Bench.Models(group: Query = emptyMap()) {
                     Meta(
                         Icons.Outlined.Layers,
                         if (m.isNull("collections")) "See details"
-                        else
-                            m.items("collections")
-                                .joinToString { it.name }
-                                .ifEmpty { "No collection" },
+                        else m.items("collections").joinToString { it.name }.ifEmpty { "No collection" },
                     )
-                    Meta(null, "${m.sizeText()} · ${m.files}")
+                    Meta(Icons.Outlined.FileCopy, "${m.files} · ${m.sizeText()}")
                 }
                 if (menu)
                     DropdownMenu(true, { menu = false }) {
@@ -204,73 +228,114 @@ fun Bench.model(id: String): Unit = open("Model") { ModelDetail(id) }
 
 private fun Bench.modelActions(m: Row, detail: Boolean) =
     buildMap<String, () -> Unit> {
-        if (can("queue:write"))
+        if (!detail && can("queue:write"))
             put("Add to queue") { open("New request") { RequestEditor(model = m) } }
         if (can("model:write")) {
+            if (detail) put("Edit model") { open("Edit model") { EditModel(m) } }
             put("Add to collection") { open("Add to collection") { Collections(m) } }
             put("Move model") { open("Move model") { Transfer(m) } }
         }
         if (can("model:delete")) put("Delete model") { remove("models/${m.id}", m.name, detail) }
     }
 
+@Composable
+private fun Bench.EditModel(model: Row) = Screen {
+    var name by state(model.name)
+    var notes by state(model.str("notes"))
+    Form {
+        Field("Name", name) { name = it }
+        Field("Notes", notes, multiline = true) { notes = it }
+        Action("Save", name.isNotBlank()) {
+            save(
+                "models/${model.id}",
+                row("name" to name.trim(), "notes" to notes.optional()),
+                "PATCH",
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Bench.ModelDetail(id: String) = Screen {
     val path = "models/$id"
     Detail(path) { m ->
-        Section {
-            Thumbnail(m)
-            Text(m.name, fontSize = 22.sp, fontWeight = Bold)
-            Caption("${m.files} · ${m.optInt("printCount")} prints")
-            val tags = m.words("tags")
-            if (tags.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    tags.forEach { tag ->
-                        Text(
-                            tag,
-                            Modifier.background(bench.copy(alpha = .12f), CircleShape)
-                                .padding(horizontal = 9.dp, vertical = 4.dp),
-                            color = bench,
-                            style = MaterialTheme.typography.labelSmall,
+        Column(wide.benchPanel()) {
+            Box {
+                Thumbnail(m, detail = true)
+                if (can("like:write")) {
+                    val liked = m.optBoolean("liked")
+                    IconButton(
+                        { save("$path/like", null, if (liked) "DELETE" else "PUT", 0) },
+                        Modifier.align(Alignment.TopEnd).padding(8.dp).background(panel, CircleShape),
+                    ) {
+                        Icon(
+                            if (liked) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
+                            if (liked) "Unlike" else "Like",
+                            tint = if (liked) critical else LocalContentColor.current,
                         )
                     }
                 }
             }
-            if (m.str("notes").isNotEmpty()) Text(m.str("notes"))
-        }
-        if (can("like:write")) {
-            val liked = m.optBoolean("liked")
-            Action(if (liked) "Unlike" else "Like") {
-                save("$path/like", null, if (liked) "DELETE" else "PUT", 0)
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text(m.name, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                val prints = m.optInt("printCount")
+                val count = if (prints == 1) "1 print" else "$prints prints"
+                Caption("${m.files} · ${m.sizeText()} · $count")
+                if (m.words("tags").isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        m.words("tags").forEach { tag ->
+                            Text(
+                                tag,
+                                Modifier.background(muted.copy(.10f), CircleShape).padding(8.dp, 3.dp),
+                                color = muted,
+                                fontSize = 12.sp,
+                                lineHeight = 15.sp,
+                            )
+                        }
+                    }
+                }
+                if (m.str("notes").isNotEmpty()) Text(m.str("notes"), fontSize = 15.sp, lineHeight = 21.sp)
             }
         }
-        modelActions(m, true).forEach { (title, action) ->
-            Action(title, danger = title == "Delete model", run = action)
-        }
-        if (can("print:write")) Action("Log print") { open("Log print") { PrintEditor(model = m) } }
-        if (can("model:write"))
-            Action("Edit model") {
-                open("Edit model") {
-                    var name by state(m.name)
-                    var notes by state(m.str("notes"))
-                    Screen {
-                        Form {
-                            Field("Name", name) { name = it }
-                            Field("Notes", notes, multiline = true) { notes = it }
-                            Action("Save", name.isNotBlank()) {
-                                save(
-                                    path,
-                                    row("name" to name.trim(), "notes" to notes.optional()),
-                                    "PATCH",
-                                )
-                            }
+        val more = modelActions(m, true)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (can("queue:write"))
+                Button({ open("New request") { RequestEditor(model = m) } }, shape = rounded,
+                    contentPadding = PaddingValues(horizontal = 14.dp)) {
+                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add to queue")
+                }
+            if (can("print:write"))
+                OutlinedButton({ open("Log print") { PrintEditor(model = m) } }, shape = rounded,
+                    contentPadding = PaddingValues(horizontal = 14.dp)) {
+                    Icon(Icons.Outlined.Print, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Log print")
+                }
+            if (more.isNotEmpty()) {
+                var expanded by remember { mutableStateOf(false) }
+                Box {
+                    Glyph(Icons.Outlined.MoreHoriz, "More actions") { expanded = true }
+                    DropdownMenu(expanded, { expanded = false }) {
+                        more.forEach { (title, action) ->
+                            val tint = if (title == "Delete model") critical else Color.Unspecified
+                            DropdownMenuItem(
+                                { Text(title, color = tint) },
+                                {
+                                    expanded = false
+                                    action()
+                                },
+                            )
                         }
                     }
                 }
             }
+        }
         Section("Details") {
             Info("Library", m.str("libraryName"))
             Info("Folder", m.str("path", "Root"))

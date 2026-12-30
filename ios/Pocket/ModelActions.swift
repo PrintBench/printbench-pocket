@@ -13,8 +13,9 @@ struct ModelActions: View {
   @EnvironmentObject var bench: Bench
   let model: Model
   @Binding var action: ModelOperation?
+  var includeQueue = true
   var body: some View {
-    if bench.can("queue:write") {
+    if includeQueue && bench.can("queue:write") {
       Button {
         action = .queue
       } label: {

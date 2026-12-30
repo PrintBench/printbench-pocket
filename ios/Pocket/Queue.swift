@@ -23,10 +23,10 @@ struct RequestItem: Decodable, Identifiable {
   }
   static func tint(_ status: String) -> Color {
     switch status {
-    case "done": .green
-    case "failed": .red
-    case "reprint": .orange
-    case "cancelled": .secondary
+    case "done": .positive
+    case "failed": .critical
+    case "reprint": .warning
+    case "cancelled", "requested": .muted
     default: .bench
     }
   }
@@ -106,6 +106,7 @@ extension API {
 struct QueueScreen: View {
   private enum Focus: Hashable { case open, overdue, soon, printing, closed }
   @EnvironmentObject var bench: Bench
+  @Environment(\.dynamicTypeSize) private var type
   @State private var focus = Focus.open
   @State private var pending: Removal?
   @State private var support: QueueSupport?
@@ -131,20 +132,22 @@ struct QueueScreen: View {
       }.pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8)
       if let support {
         if let open = support.stats.open {
-          HStack(spacing: 8) {
+          let columns = type.isAccessibilitySize ? 2 : 4
+          LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns)) {
             tile("Open", open, .open)
-            tile("Overdue", support.stats.overdue ?? 0, .overdue, alert: .red)
-            tile("Due soon", support.stats.dueSoon ?? 0, .soon, alert: .orange)
+            tile("Overdue", support.stats.overdue ?? 0, .overdue, alert: .critical)
+            tile("Due soon", support.stats.dueSoon ?? 0, .soon, alert: .warning)
             tile("Printing", support.stats.printing, .printing)
-          }.padding(.horizontal).padding(.bottom, 8)
+          }.padding(.horizontal).padding(.top, 4)
         }
-        Feed(path: "queue", query: query, refreshed: load) { (items: [RequestItem]) in
+        Feed(path: "queue", query: query, panels: true, refreshed: load) { (items: [RequestItem]) in
           ForEach(items) { item in
             NavigationLink {
               RequestEditor(item: item)
             } label: {
               RequestRow(item: item)
-            }.swipeToDelete(.request(item), pending: $pending, permitted: bench.can("queue:write"))
+            }.workshopRow().swipeToDelete(
+              .request(item), pending: $pending, permitted: bench.can("queue:write"))
           }
         }.id(focus)
       } else if let failure {
@@ -186,18 +189,17 @@ struct QueueScreen: View {
       focus = target
     } label: {
       VStack(spacing: 2) {
-        Text("\(count)").font(.title3.bold().monospacedDigit())
-          .foregroundStyle(count > 0 ? alert ?? .primary : .primary)
-        Text(label).font(.caption).foregroundStyle(.secondary)
-          .lineLimit(1).minimumScaleFactor(0.7)
-      }.frame(maxWidth: .infinity).padding(.vertical, 8)
+        Text("\(count)").font(.title3.weight(.semibold).monospacedDigit())
+          .foregroundStyle(count > 0 ? alert ?? (focus == target ? Color.bench : .ink) : .ink)
+        Text(label).font(.caption).foregroundStyle(focus == target ? Color.bench : .muted)
+          .lineLimit(type.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.8)
+      }.frame(maxWidth: .infinity).padding(.vertical, 10)
         .background(
-          Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12)
+          focus == target ? Color.highlight : .panel, in: RoundedRectangle(cornerRadius: 10)
         )
         .overlay {
-          if focus == target {
-            RoundedRectangle(cornerRadius: 12).strokeBorder(Color.bench, lineWidth: 1.5)
-          }
+          RoundedRectangle(cornerRadius: 10)
+            .strokeBorder(focus == target ? Color.bench : .rule, lineWidth: 1)
         }
     }.buttonStyle(.plain)
       .accessibilityElement(children: .ignore)
@@ -210,25 +212,26 @@ private struct RequestRow: View {
   let item: RequestItem
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      VStack(alignment: .leading, spacing: 2) {
-        if let reference = item.reference {
-          Text(reference).font(.caption.monospaced()).foregroundStyle(.secondary)
-        }
-        Text(item.title).font(.headline)
-      }
-      HStack {
-        Badge(label: RequestItem.label(item.status), color: RequestItem.tint(item.status))
-        if item.isOverdue { Badge(label: "Overdue", color: .red) }
-        if item.priority != "normal" {
-          Badge(text: item.priority, color: item.priority == "high" ? .orange : .secondary)
-        }
-        Spacer()
-        Text("×\(item.quantity)").monospacedDigit()
+      HStack(alignment: .firstTextBaseline) {
+        Text(item.title).font(.body.weight(.semibold))
+        Spacer(minLength: 4)
+        Text("×\(item.quantity)").font(.subheadline.monospacedDigit()).foregroundStyle(Color.muted)
       }
       if !item.summary.isEmpty {
-        Text(item.summary).font(.caption).foregroundStyle(.secondary)
+        Text(item.summary).font(.footnote).foregroundStyle(Color.muted)
       }
-    }.padding(.vertical, 5)
+      TagLayout {
+        if let reference = item.reference {
+          Text(reference).font(.caption.monospaced()).foregroundStyle(Color.muted).padding(
+            .vertical, 3)
+        }
+        Badge(label: RequestItem.label(item.status), color: RequestItem.tint(item.status))
+        if item.isOverdue { Badge(label: "Overdue", color: .critical) }
+        if item.priority != "normal" {
+          Badge(text: item.priority, color: item.priority == "high" ? .warning : .muted)
+        }
+      }
+    }
   }
 }
 struct RequestEditor: View {

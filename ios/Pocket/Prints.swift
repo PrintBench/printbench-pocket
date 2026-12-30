@@ -68,23 +68,40 @@ private func decimal(_ value: String, _ label: String, max: Double = 100000, who
 
 struct History: View {
   var body: some View {
-    Feed(path: "prints") { (runs: [Run]) in
+    Feed(path: "prints", panels: true) { (runs: [Run]) in
       ForEach(runs) { run in
         NavigationLink {
           PrintEditor(run: run)
         } label: {
-          VStack(alignment: .leading, spacing: 7) {
-            Text(run.model.name).font(.headline)
-            HStack {
+          VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+              Text(run.model.name).font(.body.weight(.semibold)).foregroundStyle(Color.ink)
+              Spacer(minLength: 4)
               Badge(
                 text: run.status,
-                color: run.status == "success" ? .green : run.status == "failed" ? .red : .bench)
-              Spacer()
-              Text(String(run.createdAt.prefix(10))).font(.caption).foregroundStyle(.secondary)
+                color: run.status == "success"
+                  ? .positive
+                  : run.status == "failed" ? .critical : run.status == "partial" ? .warning : .bench
+              )
             }
-            if let printer = run.printerName { Text(printer).font(.subheadline) }
-          }.padding(.vertical, 4)
-        }
+            if let printer = run.printerName {
+              Label(printer, systemImage: "printer").font(.subheadline)
+            }
+            TagLayout {
+              if let date = Date(timestamp: run.createdAt) {
+                Text(date, format: .dateTime.day().month(.abbreviated).year())
+              } else {
+                Text(String(run.createdAt.prefix(10)))
+              }
+              if let minutes = run.durationMinutes {
+                Label("\(minutes) min", systemImage: "clock")
+              }
+              if let grams = run.filamentUsed {
+                Label("\(grams.formatted()) g", systemImage: "scalemass")
+              }
+            }.font(.caption.monospacedDigit())
+          }.labelStyle(CardLabel()).foregroundStyle(Color.muted)
+        }.workshopRow()
       }
     }
   }
@@ -327,18 +344,22 @@ struct PrintEditor: View {
       if let run, run.status == "in_progress" {
         TrackButton(target: .init(source: .prints, id: run.id, name: run.model.name))
       }
-      if bench.can("print:write") {
-        Action("Save print") {
-          let body = try payload()
-          if !body.isEmpty {
-            try await bench.write(
-              run.map { "prints/" + $0.id } ?? "prints", body, method: run == nil ? "POST" : "PATCH"
-            )
+    }.scrollDismissesKeyboard(.immediately).pocketTitle(run == nil ? "Log print" : "Print details")
+      .toolbar {
+        if edit {
+          ToolbarItem(placement: .confirmationAction) {
+            Action("Save print") {
+              let body = try payload()
+              if !body.isEmpty {
+                try await bench.write(
+                  run.map { "prints/" + $0.id } ?? "prints", body,
+                  method: run == nil ? "POST" : "PATCH")
+              }
+              dismiss()
+            }
           }
-          dismiss()
         }
       }
-    }.scrollDismissesKeyboard(.immediately).pocketTitle(run == nil ? "Log print" : "Print details")
       .task {
         if let model {
           files = model.files ?? []

@@ -96,9 +96,25 @@ class ScreenTest {
         screenshot("prints")
         ui.onNodeWithText("In progress").assertExists()
         tap("Printers")
+        ui.onNodeWithText("Printing").assertIsDisplayed()
+        ui.onNodeWithText("Offline").assertIsDisplayed()
+        ui.onAllNodesWithText("Reference").assertCountEquals(2)
         screenshot("printers")
         tap("Studio MK4S")
         ui.onNodeWithText("Printing").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-night-xhdpi")
+    fun modelShortcutsKeepTheSelectionAndManagementActions() {
+        tap("Helix vase")
+        ui.onNodeWithContentDescription("Unlike").assertIsDisplayed()
+        ui.onNodeWithContentDescription("More actions").performScrollTo().performClick()
+        tap("Edit model")
+        ui.onNode(hasSetTextAction() and hasText("Helix vase")).assertExists()
+        back()
+        ui.onNodeWithText("Add to queue").performScrollTo().performClick()
+        ui.onNode(hasSetTextAction() and hasText("Title")).assertTextContains("Helix vase")
     }
 
     @Test
