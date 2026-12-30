@@ -47,6 +47,23 @@ class ScreenTest {
     }
 
     @Test
+    fun printNotesAndPhotoPickerAreAvailableFromHistory() {
+        tap("Prints")
+        tap("In progress")
+        ui.onNodeWithText("Print notes").performTextInput("Clean edges")
+        ui.onNodeWithText("Print photos").performScrollTo().performClick()
+        ui.onNodeWithText("Choose photo").assertIsDisplayed()
+        back()
+        ui.onNodeWithText("Slicer settings").performScrollTo().performClick()
+        ui.onNodeWithText("Profile").performScrollTo().performTextInput("Fine")
+        ui.onNodeWithText("Save print").performScrollTo().performClick()
+        tap("In progress")
+        ui.onNodeWithText("Clean edges").assertExists()
+        ui.onNodeWithText("Slicer settings").performScrollTo().performClick()
+        ui.onNodeWithText("Fine").assertExists()
+    }
+
+    @Test
     fun workshopNavigationAndCancelDeletion() {
         ui.onNodeWithText("Helix vase").assertIsDisplayed()
         waitForThumbnails()

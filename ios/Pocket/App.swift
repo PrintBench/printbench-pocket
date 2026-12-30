@@ -3,6 +3,7 @@ import SwiftUI
 @MainActor final class Bench: ObservableObject {
   let api: API
   let account: Account
+  @Published var demoPhotos: [String: [Data]] = [:]
   @Published var revision = 0
   private(set) var deletedPath: String?
   @Published var tracking: PrintActivity?
