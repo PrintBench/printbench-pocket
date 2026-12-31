@@ -2,6 +2,19 @@ import XCTest
 
 final class WorkshopTests: XCTestCase {
   @MainActor
+  func testAppLockGatesWorkshopAndSetup() {
+    for mode in [[], ["-PocketSetup"]] {
+      let app = XCUIApplication()
+      app.launchArguments = ["-PocketUITest", "-pocketAppLock", "YES"] + mode
+      app.launch()
+      XCTAssertTrue(app.buttons["Unlock"].waitForExistence(timeout: 8))
+      XCTAssertFalse(app.navigationBars["Models"].exists)
+      XCTAssertFalse(app.buttons["Get started"].exists)
+      app.terminate()
+    }
+  }
+
+  @MainActor
   func testBrowseModelsByCollection() {
     continueAfterFailure = false
     let app = XCUIApplication()

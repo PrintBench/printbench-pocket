@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct Connect: View {
+  @EnvironmentObject var lock: AppLock
   enum Step: Int { case welcome, server, token, ready }
   let connected: (Bench) -> Void
   @State private var step = Step.welcome
@@ -205,6 +206,10 @@ struct Connect: View {
         "You’re connected",
         "Signed in as \(verified.account.user.name) on \(verified.api.credentials.server.host() ?? address)."
       )
+      VStack(alignment: .leading, spacing: 12) {
+        Text("Protect Pocket on this device?").font(.headline)
+        AppLockSettings()
+      }.padding(16).benchPanel()
       VStack(alignment: .leading, spacing: 14) {
         Text("Available in Pocket").font(.headline)
         ForEach(Self.sections, id: \.0) { name, scope in
@@ -233,7 +238,7 @@ struct Connect: View {
   ]
 
   private var blocked: Bool {
-    busy || (step == .server && address.clean.isEmpty) || (step == .token && token.clean.isEmpty)
+    busy || lock.checking || (step == .server && address.clean.isEmpty) || (step == .token && token.clean.isEmpty)
   }
   private func title(_ heading: String, _ detail: String) -> some View {
     VStack(alignment: .leading, spacing: 12) {

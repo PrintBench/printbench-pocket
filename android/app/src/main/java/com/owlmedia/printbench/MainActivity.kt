@@ -34,11 +34,26 @@ private val icons =
         listOf(ViewInAr, Icons.AutoMirrored.Outlined.ListAlt, Album, History, Print)
     }
 
+internal val LocalAppLocked = compositionLocalOf { false }
+private val LocalAppLock = staticCompositionLocalOf<AppLock> { error("Missing app lock") }
+
 class MainActivity : ComponentActivity() {
+    private lateinit var lock: AppLock
+
+    override fun onStop() {
+        lock.background()
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { Pocket() }
+        lock = AppLock(this)
+        setContent {
+            CompositionLocalProvider(LocalAppLock provides lock, LocalAppLocked provides lock.locked) {
+                Pocket()
+            }
+        }
     }
 }
 
@@ -81,6 +96,11 @@ fun Pocket() {
                 Modifier.safeDrawingPadding().imePadding(),
                 contentAlignment = Alignment.TopCenter,
             ) {
+                val lock = LocalAppLock.current
+                if (!lock.hasOpened) {
+                    LockedScreen(lock)
+                    return@Box
+                }
                 val active = session
                 if (active == null) Connect(vault) { session = it }
                 else {
@@ -98,8 +118,36 @@ fun Pocket() {
                         }
                     b.Dashboard()
                 }
+                // Keep editors and photo picker callbacks alive behind a modal window.
+                if (lock.locked) {
+                    androidx.compose.ui.window.Dialog(
+                        onDismissRequest = {},
+                        properties = androidx.compose.ui.window.DialogProperties(
+                            usePlatformDefaultWidth = false,
+                            dismissOnBackPress = false,
+                            dismissOnClickOutside = false,
+                        ),
+                    ) {
+                        Surface(Modifier.fillMaxSize(), color = colors.background) { LockedScreen(lock) }
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun LockedScreen(lock: AppLock) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+    ) {
+        Brand()
+        Icon(Icons.Outlined.Lock, null, Modifier.size(40.dp), tint = bench)
+        Text("Pocket is locked", style = MaterialTheme.typography.titleLarge)
+        lock.message?.let { Text(it) }
+        Button(onClick = lock::unlock, enabled = !lock.checking) { Text("Unlock") }
     }
 }
 
@@ -169,6 +217,7 @@ fun Bench.Dashboard() {
             }
         }
     }
+    if (LocalAppLocked.current) return
     if (busy)
         androidx.compose.ui.window.Dialog({}) {
             Surface(shape = rounded) { CircularProgressIndicator(Modifier.padding(24.dp)) }
@@ -199,6 +248,25 @@ fun Bench.Dashboard() {
 }
 
 @Composable
+private fun AppLockSettings(setup: Boolean = false) {
+    Section {
+        if (setup) Heading("Protect Pocket on this device?")
+        val lock = LocalAppLock.current
+        Row(wide, verticalAlignment = Alignment.CenterVertically) {
+            Text("App lock", Modifier.weight(1f))
+            Switch(
+                checked = lock.enabled,
+                onCheckedChange = lock::change,
+                enabled = !lock.checking,
+                modifier = Modifier.semantics { contentDescription = "App lock" },
+            )
+        }
+        Caption("Require biometrics or your screen lock when you open or return to Pocket. Print notifications stay visible.")
+        lock.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+@Composable
 fun Bench.Account() {
     val context = LocalContext.current
     Screen {
@@ -215,6 +283,7 @@ fun Bench.Account() {
                     else api.server
                 )
             }
+            AppLockSettings()
             tracker.target?.let {
                 Section("Live notification") {
                     Text(it.name)
@@ -393,6 +462,7 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
                         }
                     }
                     3 -> {
+                        AppLockSettings(setup = true)
                         Heading("Available in Pocket")
                         val scopes = verified!!.second.getJSONObject("token").words("scopes")
                         areas.forEachIndexed { i, area ->
@@ -420,7 +490,7 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
                 .heightIn(min = 55.dp)
                 .clip(rounded)
                 .background(bench)
-                .clickable(!busy) {
+                .clickable(!busy && !LocalAppLock.current.checking) {
                     attempt {
                         when (step) {
                             0 -> move(1)
@@ -452,7 +522,7 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
             Caption("Token protected by Android Keystore")
         }
     }
-    if (help)
+    if (help && !LocalAppLocked.current)
         AlertDialog(
             { help = false },
             title = { Text("Create a token") },

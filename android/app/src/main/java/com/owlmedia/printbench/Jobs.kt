@@ -295,7 +295,7 @@ fun Bench.RequestEditor(q: Row? = null, model: Row? = null) = Screen {
             ensureActive()
         }
     }
-    if (choosingModel) {
+    if (choosingModel && !LocalAppLocked.current) {
         QueueModelPicker(cancel = { choosingModel = false }) { selected ->
             if (title.isBlank() || title == modelName) title = selected.name
             modelId = selected.id

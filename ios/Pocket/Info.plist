@@ -11,6 +11,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Use Face ID to unlock PrintBench Pocket and change App lock.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect to your PrintBench server on this network.</string>
 	<key>NSSupportsLiveActivities</key>

@@ -14,6 +14,7 @@
 		49B6BC78472E1F7774E1ADCC /* DemoWorkshop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4395E45D111422168C5339C0 /* DemoWorkshop.swift */; };
 		4AF39AE60632E0DCEA5F0A04 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B18AD6EF1855C709CF423AB3 /* Foundation.framework */; };
 		5B1B4F4E9E423FEADFEF1A5A /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54562DBE2AE8503CCBEB89F8 /* App.swift */; };
+		B673F40D7F254CD3879182AC /* AppLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 036C71969FE041C5B54573E7 /* AppLock.swift */; };
 		6B545D81A96C635F310C2CFF /* ModelActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B14C3681D89429EA89C58C81 /* ModelActions.swift */; };
 		6E3EDBBFE0BCB8C2B2A7F3E7 /* Onboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9132DB9AB325B6DD47E79C3 /* Onboarding.swift */; };
 		7597190950A042DCA3168ECA /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B18AD6EF1855C709CF423AB3 /* Foundation.framework */; };
@@ -73,6 +74,7 @@
 		44F0B8377A93DC7210A6CA7C /* Catalogue.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Catalogue.swift; sourceTree = "<group>"; };
 		4520AE4D7AC3BA153B89A0FA /* Live.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Live.swift; sourceTree = "<group>"; };
 		54562DBE2AE8503CCBEB89F8 /* App.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		036C71969FE041C5B54573E7 /* AppLock.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppLock.swift; sourceTree = "<group>"; };
 		6443F4849C86E4355C7A5AB1 /* PocketLive.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PocketLive.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		663012A110287DA49AD97AF6 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		6C02CCBF8715A30E57F24432 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -134,6 +136,7 @@
 			children = (
 				F64209DFCAD33263D29EA0C9 /* API.swift */,
 				54562DBE2AE8503CCBEB89F8 /* App.swift */,
+				036C71969FE041C5B54573E7 /* AppLock.swift */,
 				663012A110287DA49AD97AF6 /* Assets.xcassets */,
 				90555F558D13B621E5AF3BB2 /* Components.swift */,
 				1345932506DF0E18E10F8990 /* Filaments.swift */,
@@ -334,6 +337,7 @@
 			files = (
 				77F27E33C39C357956C6E978 /* API.swift in Sources */,
 				5B1B4F4E9E423FEADFEF1A5A /* App.swift in Sources */,
+				B673F40D7F254CD3879182AC /* AppLock.swift in Sources */,
 				F4C8B78376C4FEFDD8263409 /* Components.swift in Sources */,
 				1C16B1D4F60CF0C9CE24F03B /* Filaments.swift in Sources */,
 				CB5AD6CC9C59E78F4DA026EC /* Models.swift in Sources */,

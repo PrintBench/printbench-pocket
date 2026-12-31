@@ -54,8 +54,19 @@ If you are in the Debug workshop, choose **Demo → Set up my server** first.
 
 1. In PrintBench on desktop, create a personal API token in Account settings. Choose the access needed below. Your account role still applies.
 2. Choose **Get started** and enter the HTTPS URL of your instance. Include any reverse proxy path. Pocket also accepts an address ending in `/api/v1`. Use a direct address with a trusted certificate. Redirects are refused. For local simulator development, HTTP works on loopback, for example `http://127.0.0.1:3000`.
-3. Choose **Continue**, paste the token and select **Verify connection**. The token guide links to your server’s Account settings. Review the account name and access for each tab before choosing **Open PrintBench** to save the connection.
+3. Choose **Continue**, paste the token and select **Verify connection**. The token guide links to your server’s Account settings. Review the account name, optionally enable **App lock**, and check access for each tab before choosing **Open PrintBench** to save the connection.
 4. Tap the PrintBench mark to check the connection, see scopes, stop tracking or disconnect. Pocket saves one connection using the device-only Keychain on iOS or encryption with an Android Keystore key on Android. Disconnect removes it from the phone. Revoke the token on desktop if needed.
+
+### Lock Pocket on this device
+
+Tap the PrintBench mark and turn on **App lock** in **Connection**. Confirm your identity to turn it on or off. Tap **Unlock** whenever you open Pocket or return from another app. Anyone who can authenticate with the device credentials can unlock Pocket.
+
+- iOS uses Face ID, Touch ID or the device passcode.
+- Android uses supported biometrics or the device screen lock. Android 8 uses the screen lock. Screenshots are blocked on Android while App lock is on.
+
+App lock is off by default and stays on across disconnects. If you remove the device passcode or screen lock, set one up again to unlock Pocket. App lock protects access to the app on this device. Live Activities and print notifications remain visible and can still refresh. Stop tracking to hide those details.
+
+### Token access
 
 | Area          | Access                            | Available actions                                                                                                     |
 | ------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------- |

@@ -61,6 +61,7 @@ struct Brand: View {
   }
 }
 @main struct PocketApp: App {
+  @StateObject private var lock = AppLock()
   @State private var bench: Bench? = {
     #if DEBUG
       if !ProcessInfo.processInfo.arguments.contains("-PocketSetup") {
@@ -72,12 +73,24 @@ struct Brand: View {
   var body: some Scene {
     WindowGroup {
       Group {
-        if let bench {
+        if !lock.hasOpened {
+          LockedScreen(lock: lock)
+        } else if let bench {
           Dashboard(disconnect: { self.bench = nil }).environmentObject(bench)
         } else {
           Connect(connected: { bench = $0 })
         }
-      }.tint(.bench)
+      }.tint(.bench).environmentObject(lock)
+        .onReceive(NotificationCenter.default.publisher(for: UIScene.willDeactivateNotification)) {
+          if let scene = $0.object as? UIWindowScene { lock.cover(scene) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIScene.didEnterBackgroundNotification)) {
+          if let scene = $0.object as? UIWindowScene { lock.cover(scene) }
+          lock.background()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIScene.didActivateNotification)) { _ in
+          lock.activate()
+        }
     }
   }
 }
@@ -128,6 +141,7 @@ struct Dashboard: View {
                 .secondary)
             }
           }
+          Section { AppLockSettings() }
           if let target = bench.tracking {
             Section("Live Activity") {
               Text(target.name)

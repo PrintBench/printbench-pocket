@@ -47,6 +47,15 @@ class ScreenTest {
     }
 
     @Test
+    fun appLockRequiresADeviceCredential() {
+        tap("Demo")
+        val toggle = ui.onNodeWithContentDescription("App lock")
+        toggle.assertIsOff().performClick()
+        ui.onNodeWithText("Set a screen lock", substring = true).assertExists()
+        toggle.assertIsOff()
+    }
+
+    @Test
     fun printNotesAndPhotoPickerAreAvailableFromHistory() {
         tap("Prints")
         tap("In progress")
