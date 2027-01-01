@@ -99,6 +99,11 @@ struct PrinterScreen: View {
   var body: some View {
     List {
       if !printer.make.isEmpty { LabeledContent("Model", value: printer.make) }
+      if bench.can("print:read") {
+        NavigationLink("Print history") {
+          History(printerID: printer.id).pocketTitle(printer.name)
+        }
+      }
       if let upkeep = bench.maintenance?.first(where: { $0.id == printer.id }) {
         NavigationLink {
           PrinterTasks(id: upkeep.id, name: upkeep.name)

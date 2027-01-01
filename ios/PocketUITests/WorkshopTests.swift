@@ -2,6 +2,26 @@ import XCTest
 
 final class WorkshopTests: XCTestCase {
   @MainActor
+  func testAppearancePersistsAcrossLaunches() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-PocketUITest"]
+    for mode in ["Dark", "Light", "System"] {
+      app.launch()
+      let connection = app.buttons["Connection"].firstMatch
+      XCTAssertTrue(connection.waitForExistence(timeout: 8))
+      connection.tap()
+      let picker = app.segmentedControls.firstMatch
+      XCTAssertTrue(picker.waitForExistence(timeout: 5))
+      if mode == "Light" { XCTAssertTrue(picker.buttons["Dark"].isSelected) }
+      if mode == "System" { XCTAssertTrue(picker.buttons["Light"].isSelected) }
+      picker.buttons[mode].tap()
+      XCTAssertTrue(picker.buttons[mode].isSelected)
+      app.terminate()
+    }
+  }
+
+  @MainActor
   func testAppLockGatesWorkshopAndSetup() {
     for mode in [[], ["-PocketSetup"]] {
       let app = XCUIApplication()
@@ -15,11 +35,40 @@ final class WorkshopTests: XCTestCase {
   }
 
   @MainActor
+  func testBrowseTagAndOpenModelHistory() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-PocketUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launch()
+    XCTAssertTrue(app.navigationBars["Workshop"].waitForExistence(timeout: 8))
+    app.buttons["Models"].tap()
+    let collections = app.navigationBars["Models"].buttons["Collections"]
+    XCTAssertTrue(collections.waitForExistence(timeout: 8))
+    collections.tap()
+    app.buttons["Tags"].tap()
+    let tag = app.staticTexts["PLA"]
+    XCTAssertTrue(tag.waitForExistence(timeout: 5))
+    tag.tap()
+    let vase = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Helix vase")).firstMatch
+    XCTAssertTrue(vase.waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Planetary gear"))
+      .firstMatch.exists)
+    vase.tap()
+    let history = app.buttons["Print history"]
+    XCTAssertTrue(history.waitForExistence(timeout: 5))
+    history.tap()
+    XCTAssertTrue(app.staticTexts["1 print"].waitForExistence(timeout: 5))
+    XCTAssertFalse(app.staticTexts["0% success rate"].exists)
+  }
+
+  @MainActor
   func testBrowseModelsByCollection() {
     continueAfterFailure = false
     let app = XCUIApplication()
     app.launchArguments = ["-PocketUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
     app.launch()
+    XCTAssertTrue(app.navigationBars["Workshop"].waitForExistence(timeout: 8))
+    app.buttons["Models"].tap()
 
     let collections = app.navigationBars["Models"].buttons["Collections"]
     XCTAssertTrue(collections.waitForExistence(timeout: 8))
@@ -34,6 +83,24 @@ final class WorkshopTests: XCTestCase {
       .firstMatch
     XCTAssertTrue(vase.waitForExistence(timeout: 8))
     XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Planetary gear"))
+      .firstMatch.exists)
+  }
+
+  @MainActor
+  func testPrintSummaryAndOutcomeFilter() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-PocketUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launchEnvironment["POCKET_INITIAL_TAB"] = "3"
+    app.launch()
+    let rate = app.staticTexts["67% success rate"]
+    XCTAssertTrue(rate.waitForExistence(timeout: 8))
+    app.buttons["Result, Filter prints"].tap()
+    app.buttons["Failed"].tap()
+    let failed = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Trefoil knot"))
+    XCTAssertTrue(failed.firstMatch.waitForExistence(timeout: 5))
+    XCTAssertFalse(rate.exists)
+    XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Helix vase"))
       .firstMatch.exists)
   }
 
@@ -67,11 +134,48 @@ final class WorkshopTests: XCTestCase {
   }
 
   @MainActor
+  func testWorkshopRepeatDrafts() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-PocketUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launch()
+    let active = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Helix vase")).firstMatch
+    XCTAssertTrue(active.waitForExistence(timeout: 8))
+    let low = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Marigold")).firstMatch
+    XCTAssertTrue(low.waitForExistence(timeout: 8))
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.name = "pocket-workshop"
+    shot.lifetime = .keepAlways
+    add(shot)
+    active.tap()
+    XCTAssertTrue(app.navigationBars["Print details"].waitForExistence(timeout: 5))
+    for action in ["Queue again", "Log another print"] {
+      let button = app.buttons[action]
+      for _ in 0..<8 where !button.isHittable { app.swipeUp() }
+      button.tap()
+      if action == "Queue again" {
+        XCTAssertTrue(app.navigationBars["New request"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["Title"].value as? String, "Helix vase")
+      } else {
+        XCTAssertTrue(app.navigationBars["Log print"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields.matching(NSPredicate(format: "value == %@", "Studio MK4S"))
+          .firstMatch.exists)
+        XCTAssertEqual(app.descendants(matching: .any)["print-notes"].value as? String,
+          "Add notes about this print")
+      }
+      app.navigationBars.buttons.firstMatch.tap()
+      XCTAssertTrue(app.navigationBars["Print details"].waitForExistence(timeout: 5))
+    }
+  }
+
+  @MainActor
   func testWorkshop() {
     continueAfterFailure = false
     let app = XCUIApplication()
     app.launchArguments = ["-PocketUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
     app.launch()
+    XCTAssertTrue(app.navigationBars["Workshop"].waitForExistence(timeout: 8))
+    app.buttons["Models"].tap()
 
     func find(_ text: String) -> XCUIElement {
       let item = app.descendants(matching: .any)

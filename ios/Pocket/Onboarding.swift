@@ -7,6 +7,8 @@ struct Connect: View {
   @State private var step = Step.welcome
   @State private var address = ""
   @State private var token = ""
+  @State private var unavailable = false
+  @State private var browse = false
   @State private var saved: Credentials?
   @State private var verified: Bench?
   @State private var busy = false
@@ -152,6 +154,11 @@ struct Connect: View {
     }
     if let saved {
       VStack(alignment: .leading, spacing: 12) {
+        if unavailable && DeviceData.enabled {
+          Button("Browse saved data") { browse = true }.sheet(isPresented: $browse) {
+            NavigationStack { SavedWorkshop().toolbar { Button("Done") { browse = false } } }
+          }
+        }
         Button("Retry \(saved.server.host() ?? "saved server")") { Task { await verify(saved) } }
         Action("Forget saved connection", role: .destructive) {
           try Credentials.clear()
@@ -277,6 +284,7 @@ struct Connect: View {
       guard let verified else { return }
       do {
         try verified.api.credentials.save()
+        DeviceData.reset(connection: verified.api.device)
         busy = true
         Task {
           await Tracking.stop()
@@ -304,6 +312,7 @@ struct Connect: View {
       verified = bench
       move(.ready)
     } catch {
+      unavailable = saved != nil && error is URLError
       if saved != nil { move(.server) }
       self.error = error.localizedDescription
     }

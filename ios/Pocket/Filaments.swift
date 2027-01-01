@@ -16,9 +16,10 @@ struct Filament: Identifiable, Decodable {
 }
 struct Spool: Identifiable, Decodable {
   let id: String
-  let location, label: String?
+  let location, label, notes: String?
   let nominalWeight, remaining: Double
   let lowStock: Bool
+  let purchaseCost, emptyWeight, lowStockThreshold: Double?
   var name: String { label ?? "Spool · " + String(id.prefix(6)) }
 }
 struct Filaments: View {
@@ -325,23 +326,106 @@ struct NewSpool: View {
     }.pocketTitle("New spool")
   }
 }
+private struct SpoolEditor: View {
+  @EnvironmentObject private var bench: Bench
+  @Environment(\.dismiss) private var dismiss
+  let spool: Spool
+  @State private var label: String
+  @State private var location: String
+  @State private var notes: String
+
+  @State private var cost: String
+  @State private var tare: String
+  @State private var threshold: String
+
+  init(spool: Spool) {
+    _cost = State(initialValue: spool.purchaseCost.map { String($0) } ?? "")
+    _tare = State(initialValue: spool.emptyWeight.map { String($0) } ?? "")
+    _threshold = State(initialValue: spool.lowStockThreshold.map { String($0) } ?? "")
+    self.spool = spool
+    _label = State(initialValue: spool.label ?? "")
+    _location = State(initialValue: spool.location ?? "")
+    _notes = State(initialValue: spool.notes ?? "")
+  }
+
+  private func number(_ label: String, _ value: Binding<String>) -> some View {
+    LabeledContent(label) {
+      TextField("Optional", text: value).keyboardType(.decimalPad)
+        .multilineTextAlignment(.trailing).accessibilityLabel(label)
+    }
+  }
+
+  private func changes() throws -> [String: Any] {
+    var data: [String: Any] = ["label": label.nullable, "location": location.nullable, "notes": notes.nullable]
+    func update(_ key: String, _ label: String, _ raw: String, _ old: Double?, _ limit: Double) throws {
+      if raw.clean.isEmpty {
+        guard old != nil else { return }
+        guard key != "lowStockThreshold" else { throw Failure("Enter a low stock threshold.") }
+        data[key] = NSNull()
+        return
+      }
+      guard let value = Double(raw.clean.replacingOccurrences(of: ",", with: ".")),
+        (0...limit).contains(value)
+      else { throw Failure("Enter a number from 0 to \(Int(limit)) for \(label).") }
+      if value != old { data[key] = value }
+    }
+    try update("purchaseCost", "purchase cost", cost, spool.purchaseCost, 1_000_000)
+    try update("emptyWeight", "empty weight", tare, spool.emptyWeight, 100_000)
+    try update("lowStockThreshold", "low stock", threshold, spool.lowStockThreshold, 100_000)
+    return data
+  }
+
+  var body: some View {
+    Form {
+      TextField("Spool label", text: $label)
+      TextField("Location", text: $location)
+      TextField("Notes", text: $notes, axis: .vertical).lineLimit(3...8)
+      Section("Spool details") {
+        number("Purchase cost", $cost)
+        number("Empty weight (g)", $tare)
+        number("Low stock at (g)", $threshold)
+      }
+      Action("Save spool") {
+        try await bench.write("spools/" + spool.id, changes(), method: "PATCH")
+        dismiss()
+      }
+    }.pocketTitle("Edit spool")
+  }
+}
+
 struct SpoolScreen: View {
   struct History: Decodable {
     struct Change: Identifiable, Decodable {
       let id, reason, at: String
       let amount: Double
     }
+    struct PrintUse: Identifiable, Decodable {
+      let id, status, at: String
+      let model: ModelLink
+      let grams: Double
+    }
     let spool: Spool
     let changes: [Change]
+    let prints: [PrintUse]?
   }
   @EnvironmentObject var bench: Bench
   let spool: Spool
+  @Environment(\.dismiss) private var dismiss
+  @State private var pending: Removal?
+  @State private var currentName: String?
   @FocusState private var measuring: Bool
   @State var grams: Double?
   var body: some View {
     Detail(path: "spools/" + spool.id + "/history") { (history: History) in
       LabeledContent("Remaining", value: history.spool.remaining.formatted() + " g")
+        .onChange(of: history.spool.name, initial: true) { _, name in currentName = name }
+      if let location = history.spool.location { LabeledContent("Location", value: location) }
+      if let notes = history.spool.notes { Text(notes) }
+      if let cost = history.spool.purchaseCost { LabeledContent("Purchase cost", value: cost.formatted()) }
+      if let weight = history.spool.emptyWeight { LabeledContent("Empty weight", value: weight.formatted() + " g") }
+      if let low = history.spool.lowStockThreshold { LabeledContent("Low stock at", value: low.formatted() + " g") }
       if bench.can("filament:write") {
+        NavigationLink("Edit spool") { SpoolEditor(spool: history.spool) }
         Section("Update stock") {
           TextField("Net filament weight (g)", value: $grams, format: .number).keyboardType(
             .decimalPad
@@ -354,6 +438,18 @@ struct SpoolScreen: View {
           }.disabled((grams ?? -1) < 0)
         }
       }
+      if let prints = history.prints {
+        Section("Print usage") {
+          if prints.isEmpty { Text("No prints recorded").foregroundStyle(.secondary) }
+          ForEach(prints) { use in
+            VStack(alignment: .leading, spacing: 4) {
+              LabeledContent(use.model.name, value: use.grams.formatted() + " g")
+              Text(String(use.at.prefix(10)) + " · " + (use.status == "in_progress"
+                ? "In progress · Estimated" : use.status.capitalized)).font(.caption).foregroundStyle(.secondary)
+            }
+          }
+        }
+      }
       Section("Stock changes") {
         ForEach(history.changes) { change in
           LabeledContent {
@@ -364,6 +460,9 @@ struct SpoolScreen: View {
           }
         }
       }
-    }.pocketTitle(spool.name)
+      if bench.can("filament:write") {
+        Button("Archive spool", role: .destructive) { pending = .spool(history.spool) }
+      }
+    }.confirmRemoval($pending) { dismiss() }.pocketTitle(currentName ?? spool.name)
   }
 }

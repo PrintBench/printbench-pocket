@@ -1,6 +1,11 @@
 package com.owlmedia.printbench
 
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
 import androidx.activity.enableEdgeToEdge
@@ -37,8 +42,52 @@ private val icons =
 internal val LocalAppLocked = compositionLocalOf { false }
 private val LocalAppLock = staticCompositionLocalOf<AppLock> { error("Missing app lock") }
 
+private enum class Appearance { System, Light, Dark }
+
+private class AppearanceSettings(context: Context) {
+    private val prefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+    var mode by mutableStateOf(
+        Appearance.entries.find { it.name == prefs.getString("mode", null) } ?: Appearance.System
+    )
+        private set
+
+    fun select(value: Appearance) {
+        mode = value
+        prefs.edit().putString("mode", value.name).apply()
+    }
+}
+
+private val LocalAppearance = staticCompositionLocalOf<AppearanceSettings> { error("Missing appearance") }
+internal val LocalDarkTheme = compositionLocalOf { false }
+
 class MainActivity : ComponentActivity() {
     private lateinit var lock: AppLock
+    private var pending by mutableStateOf<String?>(null)
+
+    private fun receive(value: Intent) {
+        pending = when (value.action) {
+            Intent.ACTION_SEND -> modelLink(value.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()) ?: "invalid"
+            "queue", "filament", "import", "search" -> value.action
+            else -> null
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receive(intent)
+    }
+
+    private fun shortcuts() {
+        val manager = getSystemService(ShortcutManager::class.java) ?: return
+        val options = listOf("search" to "Search or log print", "queue" to "New request",
+            "filament" to "Add filament", "import" to "Import model")
+        if (manager.dynamicShortcuts.map { it.id }.toSet() ==
+            options.take(manager.maxShortcutCountPerActivity).map { it.first }.toSet()) return
+        manager.dynamicShortcuts = options.take(manager.maxShortcutCountPerActivity).mapIndexed { rank, (key, label) ->
+            ShortcutInfo.Builder(this, key).setShortLabel(label).setRank(rank)
+                .setIntent(Intent(this, MainActivity::class.java).setAction(key)).build()
+        }
+    }
 
     override fun onStop() {
         lock.background()
@@ -47,23 +96,41 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        if (savedInstanceState == null) receive(intent)
+        try { shortcuts() } catch (_: IllegalStateException) { /* Launcher unavailable before unlock. */ }
+        val appearance = AppearanceSettings(this)
         lock = AppLock(this)
         setContent {
-            CompositionLocalProvider(LocalAppLock provides lock, LocalAppLocked provides lock.locked) {
-                Pocket()
+            val dark = when (appearance.mode) {
+                Appearance.System -> isSystemInDarkTheme()
+                Appearance.Light -> false
+                Appearance.Dark -> true
+            }
+            LaunchedEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(0, 0) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(0xe6ffffff.toInt(), 0x801b1b1b.toInt()) { dark },
+                )
+            }
+            CompositionLocalProvider(
+                LocalAppLock provides lock,
+                LocalAppLocked provides lock.locked,
+                LocalAppearance provides appearance,
+                LocalDarkTheme provides dark,
+            ) {
+                Pocket(pending) { pending = null }
             }
         }
     }
 }
 
 @Composable
-fun Pocket() {
+fun Pocket(action: String? = null, consumed: () -> Unit = {}) {
     val context = LocalContext.current.applicationContext
     val vault = remember { Vault(context) }
     var session by remember { mutableStateOf<Pair<Api, Row>?>(demoSession(context)) }
     val colors =
-        if (isSystemInDarkTheme())
+        if (LocalDarkTheme.current)
             darkColorScheme(
                 primary = Color(0xff33d4ec),
                 primaryContainer = Color(0xff0c333c),
@@ -117,6 +184,12 @@ fun Pocket() {
                             }
                         }
                     b.Dashboard()
+                    LaunchedEffect(action, lock.locked, b) {
+                        if (action != null && !lock.locked) {
+                            b.launchDestination(action)
+                            consumed()
+                        }
+                    }
                 }
                 // Keep editors and photo picker callbacks alive behind a modal window.
                 if (lock.locked) {
@@ -167,15 +240,19 @@ fun Bench.Dashboard() {
         onPauseOrDispose { job.cancel() }
     }
     LifecycleResumeEffect(revision) {
-        val job = scope.launch { loadMaintenance() }
+        val job = scope.launch {
+            loadMaintenance()
+            try { saveOffline() } catch (_: Exception) { ensureActive() }
+        }
         onPauseOrDispose { job.cancel() }
     }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
             holder.SaveableStateProvider(page?.hashCode() ?: "tab-$tab") {
-                val permission = areas[tab] + ":read"
+                val permission = areas.getOrNull(tab)?.let { "$it:read" }
                 when {
                     page != null -> page.body(this@Dashboard)
+                    permission == null -> WorkshopOverview()
                     !can(permission) ->
                         Screen {
                             Form {
@@ -283,6 +360,25 @@ fun Bench.Account() {
                     else api.server
                 )
             }
+            if (tab != tabs.size) Action("Workshop dashboard") {
+                back()
+                tab = tabs.size
+                stack.clear()
+            }
+            api.device?.let { OfflineSettings(it) }
+            Section("Appearance") {
+                val appearance = LocalAppearance.current
+                SingleChoiceSegmentedButtonRow(wide) {
+                    Appearance.entries.forEachIndexed { index, mode ->
+                        SegmentedButton(
+                            selected = appearance.mode == mode,
+                            onClick = { appearance.select(mode) },
+                            shape = SegmentedButtonDefaults.itemShape(index, Appearance.entries.size),
+                            icon = {},
+                        ) { Text(mode.name) }
+                    }
+                }
+            }
             AppLockSettings()
             tracker.target?.let {
                 Section("Live notification") {
@@ -318,6 +414,8 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
     var token by remember { mutableStateOf("") }
     var verified by remember { mutableStateOf<Pair<Remote, Row>?>(null) }
     val context = LocalContext.current
+    var browsing by remember { mutableStateOf(false) }
+    var unavailable by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf<Remote?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(true) }
@@ -333,7 +431,11 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
         step = to
     }
     suspend fun verify(api: Remote, restore: Boolean) {
-        val me = api.call("me")
+        unavailable = false
+        val me = try { api.call("me") } catch (e: java.io.IOException) {
+            unavailable = restore
+            throw e
+        }
         me.getJSONObject("user").getString("name")
         me.getJSONObject("token").getJSONArray("scopes")
         verified = api to me
@@ -362,6 +464,14 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
                 verify(it, true)
             }
         }
+    }
+    if (browsing) {
+        BackHandler { browsing = false }
+        Column {
+            TextButton({ browsing = false }) { Text("Back to connection") }
+            saved?.storage?.let { SavedWorkshop(it) }
+        }
+        return
     }
     BackHandler(step > 0 || busy) { if (!busy) move(step - 1) }
     Column(Modifier.widthIn(max = 550.dp).fillMaxSize().padding(horizontal = 24.dp)) {
@@ -437,6 +547,8 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
                         Field("Server address", address, !busy) { address = it }
                         Caption("Use HTTPS. Connect to the same Wi-Fi or VPN as your server.")
                         saved?.let {
+                            if (unavailable && it.storage?.enabled == true)
+                                Action("Browse saved data", !busy) { browsing = true }
                             Action("Retry saved server", !busy) { attempt { verify(it, true) } }
                             Action("Forget saved connection", !busy, true) {
                                 attempt {
@@ -537,7 +649,7 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
 
 @Composable
 private fun Plate() {
-    val colors = if (isSystemInDarkTheme()) listOf(Color(0xff192733), Color(0xff112028))
+    val colors = if (LocalDarkTheme.current) listOf(Color(0xff192733), Color(0xff112028))
         else listOf(Color(0xfff2f6f7), Color(0xffd7e7e9))
     val grid = muted.copy(.38f)
     val plateFill = panel.copy(.42f)
@@ -575,5 +687,27 @@ private fun Plate() {
             null,
             Modifier.align(Alignment.Center).fillMaxHeight(.81f).offset(y = (-6).dp),
         )
+    }
+}
+
+internal fun modelLink(text: String): String? =
+    Regex("""https?://[^\s<>"]+""", RegexOption.IGNORE_CASE).findAll(text.take(8192))
+        .mapNotNull { runCatching { java.net.URI(it.value.trimEnd('.', ',', ')')) }.getOrNull() }
+        .firstOrNull { uri ->
+            val host = uri.host?.lowercase() ?: return@firstOrNull false
+            uri.userInfo == null && listOf("makerworld.com", "thingiverse.com").any {
+                host == it || host.endsWith(".$it")
+            }
+        }?.toString()
+
+internal fun Bench.launchDestination(action: String) {
+    when {
+        action == "invalid" -> message = "Share a MakerWorld or Thingiverse model link."
+        action == "queue" && can("queue:write") -> open("New request") { RequestEditor() }
+        action == "filament" && can("filament:write") -> open("Add filament") { FilamentEditor() }
+        action == "search" && can("model:read") -> open("Search or log print") { Models() }
+        action == "import" || action.startsWith("http", true) ->
+            open("Import model") { Transfer(null, if (action == "import") "" else action) }
+        else -> message = "Your token doesn’t have access to this action."
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import java.io.File
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,6 +20,9 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScreenTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+
+    @After
+    fun discardWorkshop() = resetDemoWorkshop()
 
     private fun tap(text: String) = ui.onAllNodesWithText(text).onFirst().performClick()
 
@@ -47,12 +51,96 @@ class ScreenTest {
     }
 
     @Test
+    fun quickSearchOpensCreatorAndKeepsFullSearch() {
+        tap("Models")
+        ui.onNode(hasSetTextAction()).performTextInput("Rowan")
+        ui.mainClock.advanceTimeBy(400)
+        tap("Rowan Lee")
+        ui.onNodeWithText("Helix vase").assertExists()
+        ui.onNodeWithText("Planetary gear").assertDoesNotExist()
+        back()
+        ui.onNode(hasSetTextAction()).performTextReplacement("Helix")
+        ui.mainClock.advanceTimeBy(400)
+        tap("Search all models")
+        tap("Helix vase")
+        ui.onNodeWithText("Add to queue").assertExists()
+        back()
+        tap("Demo")
+        tap("Workshop dashboard")
+        ui.onNodeWithText("Workshop").assertIsDisplayed()
+    }
+
+    @Test
+    fun dashboardLinksToDraftsAndStock() {
+        ui.onNodeWithText("Workshop").assertExists()
+        screenshot("workshop")
+        ui.onNodeWithText("OVERDUE REQUESTS").assertExists()
+        ui.onNodeWithText("MAINTENANCE").assertExists()
+        ui.onNodeWithText("Marigold · 01").performScrollTo().performClick()
+        ui.onNodeWithText("Planetary gear").performScrollTo().assertExists()
+        ui.onNodeWithText("Archive spool").performScrollTo().performClick()
+        tap("Cancel")
+        back()
+        ui.onNodeWithText("Helix vase").performScrollTo().performClick()
+        ui.onNodeWithText("Queue again").performScrollTo().performClick()
+        ui.onNode(hasSetTextAction() and hasText("Title")).assertTextContains("Helix vase")
+        back()
+        ui.onNodeWithText("Log another print").performScrollTo().performClick()
+        ui.onNode(hasSetTextAction() and hasText("Printer")).assertTextContains("Studio MK4S")
+        ui.onNodeWithText("Success").assertExists()
+        back()
+        back()
+        tap("Printers")
+        tap("Studio MK4S")
+        tap("Print history")
+        ui.onNodeWithText("Helix vase").assertExists()
+        ui.onNodeWithText("Planetary gear").assertDoesNotExist()
+        ui.onNodeWithText("67% success rate").assertDoesNotExist()
+    }
+
+    @Test
+    fun appearanceSurvivesRecreationAndCanReturnToSystem() {
+        tap("Demo")
+        ui.onNodeWithText("System").assertIsSelected()
+        for (mode in listOf("Dark", "Light")) {
+            tap(mode)
+            ui.onNodeWithText(mode).assertIsSelected()
+            ui.activityRule.scenario.recreate()
+            tap("Demo")
+            ui.onNodeWithText(mode).assertIsSelected()
+        }
+        tap("System")
+        ui.onNodeWithText("System").assertIsSelected()
+    }
+
+    @Test
     fun appLockRequiresADeviceCredential() {
         tap("Demo")
         val toggle = ui.onNodeWithContentDescription("App lock")
         toggle.assertIsOff().performClick()
         ui.onNodeWithText("Set a screen lock", substring = true).assertExists()
         toggle.assertIsOff()
+    }
+
+    @Test
+    fun modelHistoryFiltersAndCollectionRemovalCanBeCancelled() {
+        tap("Models")
+        tap("Helix vase")
+        ui.onNodeWithText("Print history").performScrollTo().performClick()
+        ui.onNodeWithText("1 print").assertExists()
+        ui.onNodeWithText("In progress").assertExists()
+        tap("All prints")
+        tap("Failed")
+        ui.onNodeWithText("Nothing here yet").assertExists()
+        back()
+        ui.onNodeWithContentDescription("More actions").performScrollTo().performClick()
+        tap("Manage collections")
+        tap("Weekend projects  ✓")
+        tap("Cancel")
+        tap("Weekend projects  ✓")
+        tap("Remove")
+        ui.onNodeWithText("None").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Helix vase").assertExists()
     }
 
     @Test
@@ -74,6 +162,7 @@ class ScreenTest {
 
     @Test
     fun workshopNavigationAndCancelDeletion() {
+        tap("Models")
         ui.onNodeWithText("Helix vase").assertIsDisplayed()
         waitForThumbnails()
         screenshot("models")
@@ -116,6 +205,7 @@ class ScreenTest {
     @Test
     @Config(qualifiers = "w320dp-h640dp-night-xhdpi")
     fun modelShortcutsKeepTheSelectionAndManagementActions() {
+        tap("Models")
         tap("Helix vase")
         ui.onNodeWithContentDescription("Unlike").assertIsDisplayed()
         ui.onNodeWithContentDescription("More actions").performScrollTo().performClick()
@@ -124,6 +214,21 @@ class ScreenTest {
         back()
         ui.onNodeWithText("Add to queue").performScrollTo().performClick()
         ui.onNode(hasSetTextAction() and hasText("Title")).assertTextContains("Helix vase")
+    }
+
+    @Test
+    fun spoolEditsReachTheInventoryAndHistory() {
+        tap("Filaments")
+        tap("Lagoon")
+        tap("Lagoon · 01")
+        tap("Edit spool")
+        ui.onNode(hasSetTextAction() and hasText("Spool label")).performTextReplacement("Sky")
+        ui.onNode(hasSetTextAction() and hasText("Location")).performTextReplacement("Dry box")
+        ui.onNode(hasSetTextAction() and hasText("Notes")).performTextInput("Opened today")
+        ui.onNodeWithText("Save spool").performScrollTo().performClick()
+        ui.onNodeWithText("Dry box").assertExists()
+        tap("Sky")
+        ui.onNodeWithText("Opened today").assertExists()
     }
 
     @Test
@@ -213,6 +318,7 @@ class ScreenTest {
 
     @Test
     fun sendingDefaultsToUploadAndRequiresConfirmation() {
+        tap("Models")
         tap("Helix vase")
         ui.onNodeWithText("vase.gcode").performScrollTo().performClick()
         ui.onNode(isToggleable()).assertIsOff()
@@ -354,6 +460,7 @@ class ScreenTest {
     @Test
     @Config(qualifiers = "w320dp-h640dp-xhdpi")
     fun narrowModelsToolbarKeepsTitleAndCollectionsVisible() {
+        tap("Models")
         ui.onNodeWithText("Demo").assertIsDisplayed()
         val layouts = mutableListOf<TextLayoutResult>()
         ui.onAllNodesWithText("Models").onFirst().assertIsDisplayed()
@@ -366,7 +473,24 @@ class ScreenTest {
     }
 
     @Test
+    fun tagsAndCreatorsOpenMatchingModels() {
+        tap("Models")
+        ui.onNodeWithContentDescription("Collections").performClick()
+        tap("Tags")
+        tap("PLA")
+        ui.onNodeWithText("Helix vase").assertIsDisplayed()
+        ui.onNodeWithText("Planetary gear").assertDoesNotExist()
+        back()
+        back()
+        tap("Creators")
+        tap("Alex Morgan")
+        ui.onNodeWithText("Planetary gear").assertIsDisplayed()
+        ui.onNodeWithText("Helix vase").assertDoesNotExist()
+    }
+
+    @Test
     fun collectionsOpenFromModelsAndFilterTheGrid() {
+        tap("Models")
         ui.onNodeWithContentDescription("Collections").assertIsDisplayed().performClick()
         tap("Weekend projects")
         ui.onNodeWithText("Helix vase").assertIsDisplayed()

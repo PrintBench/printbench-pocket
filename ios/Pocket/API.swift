@@ -62,6 +62,7 @@ struct Credentials: Codable {
     }
   }
   static func clear() throws {
+    DeviceData.reset()
     let status = SecItemDelete(query as CFDictionary)
     guard status == errSecSuccess || status == errSecItemNotFound else {
       throw Failure("Couldn’t remove the saved connection.")
@@ -85,6 +86,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 }
 
 struct API {
+  let device = DeviceData()
   let credentials: Credentials
   #if DEBUG
     let workshop: DemoWorkshop?
@@ -97,7 +99,7 @@ struct API {
     var isDemo: Bool { false }
   #endif
   private let session = URLSession(
-    configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
+    configuration: { let config = URLSessionConfiguration.ephemeral; config.httpShouldSetCookies = false; return config }(), delegate: NoRedirect(), delegateQueue: nil)
   init(_ credentials: Credentials) {
     self.credentials = credentials
     #if DEBUG
@@ -130,7 +132,7 @@ struct API {
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     }
     if method == "POST"
-      && (["queue", "prints", "imports", "maintenance/records"].contains(path) || path.hasSuffix("/move")
+      && (["queue", "prints", "imports", "uploads", "maintenance/records"].contains(path) || path.hasSuffix("/move")
         || path.hasSuffix("/jobs"))
     {
       request.setValue(UUID().uuidString, forHTTPHeaderField: "Idempotency-Key")
@@ -161,7 +163,14 @@ struct API {
           ?? "PrintBench returned HTTP \(http.statusCode). Check the server address and permissions.",
         status: http.statusCode)
     }
+    if method == "GET" && path.hasPrefix("models/") { device.capture(path, bytes: data) }
     return data
+  }
+  func thumbnail(_ id: String, detail: Bool) async throws -> Data {
+    let path = "files/" + id + "/thumbnail"
+    let bytes = try await data(path)
+    if detail && !isDemo { device.capture(path, bytes: bytes) }
+    return bytes
   }
   func get<T: Decodable>(_ path: String, _ query: [String: String] = [:]) async throws -> T {
     let bytes = try await data(path, query: query)
@@ -188,4 +197,88 @@ struct API {
 struct Page<Item: Decodable>: Decodable {
   let data: [Item]
   let nextCursor: String?
+}
+
+extension API {
+  private func transferURL(_ value: String?, from base: URL, storage: Bool = false) throws -> URL {
+    let server = credentials.server
+    guard let value, !value.isEmpty, let url = URL(string: value, relativeTo: base)?.absoluteURL,
+      url.user == nil, url.password == nil,
+      (url.scheme == server.scheme && url.host == server.host && url.port == server.port)
+        || (storage && url.scheme == "https")
+    else { throw Failure("Unsafe transfer address.") }
+    return url
+  }
+
+  func download(_ path: String, name: String) async throws -> URL {
+    var request = URLRequest(url: credentials.server.appending(path: path), timeoutInterval: 300)
+    request.setValue("Bearer " + credentials.token, forHTTPHeaderField: "Authorization")
+    for hop in 0...3 {
+      let (file, response) = try await session.download(for: request)
+      guard let http = response as? HTTPURLResponse else { break }
+      if hop > 0 && http.statusCode == 200 {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let safe = name.replacingOccurrences(of: "/", with: "_")
+        let target = folder.appendingPathComponent(["", ".", ".."].contains(safe) ? "Download" : safe)
+        try FileManager.default.moveItem(at: file, to: target)
+        return target
+      }
+      guard hop == 0 ? http.statusCode == 302 : [301,302,303,307,308].contains(http.statusCode) else { break }
+      let next = try transferURL(http.value(forHTTPHeaderField: "Location"), from: request.url!, storage: hop > 0)
+      request = URLRequest(url: next, timeoutInterval: 300)
+    }
+    throw Failure("Download unavailable.")
+  }
+
+  func upload(_ source: URL, library: String, progress: @MainActor (Double) -> Void) async throws -> String {
+    struct Ticket: Decodable { let id, uploadUrl: String }
+    let file = try FileHandle(forReadingFrom: source)
+    defer { try? file.close() }
+    let size = try file.seekToEnd()
+    let failure = Failure("Upload interrupted.")
+    guard size > 0, size <= 8589934592 else { throw failure }
+    let ticket: Ticket = try decode(try await data("uploads", method: "POST",
+      body: ["libraryId": library, "path": source.lastPathComponent, "size": size]))
+    func tus(_ url: URL, _ method: String) -> URLRequest {
+      var request = URLRequest(url: url, timeoutInterval: 300)
+      request.httpMethod = method
+      request.setValue("1.0.0", forHTTPHeaderField: "Tus-Resumable")
+      return request
+    }
+    let create = try transferURL(ticket.uploadUrl, from: credentials.server)
+    var post = tus(create, "POST")
+    post.setValue(String(size), forHTTPHeaderField: "Upload-Length")
+    let (_, response) = try await session.data(for: post)
+    guard let http = response as? HTTPURLResponse, http.statusCode == 201 else { throw failure }
+    let url = try transferURL(http.value(forHTTPHeaderField: "Location"), from: create)
+    var offset: UInt64 = 0
+    var retries = 0
+    while offset < size {
+      try Task.checkCancellation()
+      try file.seek(toOffset: offset)
+      guard let chunk = try file.read(upToCount: 4194304), !chunk.isEmpty else { throw failure }
+      let end = offset + UInt64(chunk.count)
+      var patch = tus(url, "PATCH")
+      patch.setValue(String(offset), forHTTPHeaderField: "Upload-Offset")
+      patch.setValue("application/offset+octet-stream", forHTTPHeaderField: "Content-Type")
+      do {
+        let (_, result) = try await session.upload(for: patch, from: chunk)
+        guard let ack = result as? HTTPURLResponse, ack.statusCode == 204,
+          ack.value(forHTTPHeaderField: "Upload-Offset") == String(end) else { throw failure }
+        offset = end
+        retries = 0
+      } catch is URLError where retries < 2 {
+        retries += 1
+        try await Task.sleep(for: .milliseconds(500))
+        let (_, result) = try await session.data(for: tus(url, "HEAD"))
+        guard let ack = result as? HTTPURLResponse, (200...299).contains(ack.statusCode),
+          let resumed = UInt64(ack.value(forHTTPHeaderField: "Upload-Offset") ?? ""),
+          (offset...end).contains(resumed) else { throw failure }
+        offset = resumed
+      }
+      await progress(Double(offset) / Double(size))
+    }
+    return ticket.id
+  }
 }

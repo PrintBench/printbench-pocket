@@ -10,6 +10,11 @@ import org.json.JSONArray
 
 private var workshop: Workshop? = null
 
+// Keep the same workshop during activity recreation, but isolate separate test sessions.
+internal fun resetDemoWorkshop() {
+    workshop = null
+}
+
 fun demoSession(context: Context): Pair<Api, Row> {
     val api = workshop ?: Workshop(context).also { workshop = it }
     return api to
@@ -300,7 +305,7 @@ class Workshop(private val context: Context) : Api {
                     "filamentId" to "f$i",
                     "nominalWeight" to 1000,
                     "remaining" to grams,
-                    "lowStock" to (grams < 150),
+                    "lowStockThreshold" to 150, "lowStock" to (grams <= 150),
                     "location" to "Dry box ${i+1}",
                     "label" to "$name · 01",
                 )
@@ -339,9 +344,12 @@ class Workshop(private val context: Context) : Api {
                     "modelPublicId" to models[i].id,
                     "status" to status,
                     "createdAt" to date(-i),
+                    "printerId" to printers[i % 2].id,
                     "printerName" to printers[i % 2].name,
                     "durationMinutes" to 35 + i * 26,
                     "filamentUsed" to 24 + i * 13,
+                    "filamentUsage" to JSONArray().put(row("spoolId" to "s$i", "grams" to 24 + i * 13)),
+                    "settings" to row("material" to filaments[i].str("material"), "layerHeightMm" to 0.2),
                 )
         }
     }
@@ -355,13 +363,18 @@ class Workshop(private val context: Context) : Api {
         val route = parts.last()
         fun one(rows: List<Row>) = rows.first { it.id == id }
         fun page(rows: List<Row>) = row("data" to JSONArray(rows))
-        fun stock() = spools.filter { it.str("filamentId") == id }
+        fun stock(filament: String) = spools.filter {
+            it.str("filamentId") == filament && !it.optBoolean("archived")
+        }
         val result =
             if (method == "GET")
                 when (area) {
                     "libraries" -> page(libraries)
                     "maintenance" -> page(maintenance())
                     "collections" -> page(groups)
+                    "creators" -> page(models.mapNotNull { it.optJSONObject("creator") }
+                        .distinctBy { it.id }.sortedBy { it.name })
+                    "tags" -> page(named(models.flatMap { it.words("tags") }.distinct().sorted()))
                     "imports" -> imports.getValue(id)
                     "models" ->
                         if (id.isEmpty())
@@ -369,6 +382,7 @@ class Workshop(private val context: Context) : Api {
                                 models.filter { m ->
                                     (query["creatorId"] == null ||
                                         m.optJSONObject("creator")?.id == query["creatorId"]) &&
+                                        (query["tagId"] == null || query["tagId"] in m.words("tags")) &&
                                         (query["collectionId"] == null ||
                                             m.items("collections").any {
                                                 it.id == query["collectionId"]
@@ -379,7 +393,20 @@ class Workshop(private val context: Context) : Api {
                             one(models)
                                 .put("printCount", prints.count { it.str("modelPublicId") == id })
                     "me" -> page(models.filter { it.optBoolean("liked") })
-                    "search" ->
+                    "search" -> if (id == "quick") {
+                        val hits = mutableListOf<Row>()
+                        fun add(kind: String, entries: List<Row>) {
+                            entries.filter { it.name.contains(query["q"].orEmpty(), true) }.forEach {
+                                hits += row("kind" to kind, "id" to it.id, "label" to it.name,
+                                    "publicId" to it.id.takeIf { kind == "model" })
+                            }
+                        }
+                        add("model", models)
+                        add("creator", models.mapNotNull { it.optJSONObject("creator") }.distinctBy { it.id })
+                        add("collection", groups)
+                        add("tag", named(models.flatMap { it.words("tags") }.distinct()))
+                        page(hits.take(12))
+                    } else
                         page(
                             models.filter {
                                 (it.name +
@@ -407,9 +434,24 @@ class Workshop(private val context: Context) : Api {
                                     )
                                 "printers" -> return page(printers)
                             }
+                        val source = if (area == "queue") queue else prints.filter {
+                            (query["modelPublicId"] == null || it.str("modelPublicId") == query["modelPublicId"]) &&
+                                (query["printerId"] == null || it.str("printerId") == query["printerId"])
+                        }
+                        if (area == "prints" && id == "stats") {
+                            val successes = source.count { it.str("status") == "success" }
+                            val failures = source.count { it.str("status") == "failed" }
+                            val settled = successes + failures
+                            return row(
+                                "total" to source.size, "successes" to successes, "failures" to failures,
+                                "successRate" to if (settled > 0) successes.toDouble() / settled else null,
+                                "totalFilament" to source.sumOf { it.optDouble("filamentUsed", 0.0) },
+                                "totalDurationMinutes" to source.sumOf { it.optInt("durationMinutes") },
+                            )
+                        }
                         val statuses = query["status"]?.split(",")
                         val rows =
-                            (if (area == "queue") queue else prints)
+                            source
                                 .filter { statuses == null || it.str("status") in statuses }
                                 .filter { query["due"] == null || due(it) == query["due"] }
                                 .map { entry ->
@@ -429,17 +471,27 @@ class Workshop(private val context: Context) : Api {
                             }
                         )
                     "filaments" ->
-                        if (route == "spools") page(stock())
+                        if (route == "spools") page(stock(id))
                         else
                             page(
                                 filaments.map { f ->
-                                    val reels = spools.filter { it.str("filamentId") == f.id }
+                                    val reels = stock(f.id)
                                     f.put("spoolCount", reels.size)
                                         .put("remaining", reels.sumOf { it.getDouble("remaining") })
                                 }
                             )
-                    "spools" ->
-                        row("spool" to one(spools), "changes" to JSONArray(changes[id].orEmpty()))
+                    "spools" -> {
+                        val uses = prints.mapNotNull { run ->
+                            val line = run.items("filamentUsage").find { it.str("spoolId") == id }
+                                ?: return@mapNotNull null
+                            val model = models.find { it.id == run.str("modelPublicId") }
+                                ?: return@mapNotNull null
+                            row("id" to run.id, "model" to model, "grams" to line.getDouble("grams"),
+                                "at" to run.str("startedAt", run.str("createdAt")), "status" to run.str("status"))
+                        }
+                        row("spool" to one(spools), "changes" to JSONArray(changes[id].orEmpty()),
+                            "prints" to JSONArray(uses))
+                    }
                     "printers" ->
                         if (route == "status")
                             row(
@@ -457,7 +509,7 @@ class Workshop(private val context: Context) : Api {
     private fun record(id: String, grams: Double, reason: String) {
         val spool = spools.first { it.id == id }
         val delta = grams - spool.getDouble("remaining")
-        spool.put("remaining", grams).put("lowStock", grams < 150)
+        spool.put("remaining", grams).put("lowStock", grams <= spool.optDouble("lowStockThreshold", 150.0))
         changes
             .getOrPut(id) { mutableListOf() }
             .add(
@@ -539,8 +591,11 @@ class Workshop(private val context: Context) : Api {
                             .put("libraryName", body.str("destinationLibraryId"))
                         if (body.has("destinationPath")) m.put("path", body.str("destinationPath"))
                     }
-                    route != id ->
-                        m.getJSONArray("collections").put(groups.first { it.id == route })
+                    route != id -> {
+                        val group = groups.first { it.id == route }
+                        val memberships = m.items("collections").filterNot { it.id == route }
+                        m.put("collections", JSONArray(if (method == "PUT") memberships + group else memberships))
+                    }
                     method == "DELETE" -> {
                         models.remove(m)
                         prints.removeAll { it.str("modelPublicId") == id }
@@ -577,6 +632,10 @@ class Workshop(private val context: Context) : Api {
             }
             "prints" -> {
                 val data = row("createdAt" to date())
+                if (body.has("printerName")) {
+                    val printer = printers.find { it.name == body.str("printerName") }
+                    body.put("printerId", printer?.id ?: Row.NULL)
+                }
                 val old = prints.find { it.id == id } ?: Row()
                 body.optJSONObject("settings")?.let { patch ->
                     val settings = Row(old.str("settings", "{}"))
@@ -608,13 +667,24 @@ class Workshop(private val context: Context) : Api {
                     val grams = body.optDouble("remaining", body.getDouble("nominalWeight"))
                     save(
                         spools,
-                        row("filamentId" to id, "remaining" to grams, "lowStock" to (grams < 150)),
+                        row("filamentId" to id, "remaining" to grams, "lowStockThreshold" to 150,
+                            "lowStock" to (grams <= body.optDouble("lowStockThreshold", 150.0))),
                     )
                 } else {
                     save(filaments)
                     if (method == "POST") return filaments.first()
                 }
-            "spools" -> record(id, body.getDouble("remaining"), "Measured")
+            "spools" -> {
+                val spool = spools.first { it.id == id }
+                when (method) {
+                    "DELETE" -> spool.put("archived", true)
+                    "PATCH" -> {
+                        merge(spool)
+                        spool.put("lowStock", spool.getDouble("remaining") <= spool.getDouble("lowStockThreshold"))
+                    }
+                    else -> record(id, body.getDouble("remaining"), "Measured")
+                }
+            }
             "printers" -> {
                 check(states[id] != "Offline") { "This demo printer is offline." }
                 if (body.optBoolean("startPrint")) states[id] = "Printing"

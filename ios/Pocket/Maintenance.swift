@@ -97,6 +97,7 @@ extension Bench {
       let latest: [PrinterMaintenance] = try await api.every("maintenance")
       guard maintenanceRequest == request, !Task.isCancelled else { return }
       maintenance = latest
+      api.widget("Due", String(maintenanceDue))
       maintenanceFailure = nil
     } catch {
       guard maintenanceRequest == request, !Task.isCancelled else { return }

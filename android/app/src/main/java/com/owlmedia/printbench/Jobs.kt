@@ -109,9 +109,9 @@ suspend fun Api.queueSupport(choices: Boolean = false): QueueSupport {
 }
 
 @Composable
-fun Bench.Queue() {
+fun Bench.Queue(initialFocus: String = "Open") {
     val edit = can("queue:write")
-    var focus by state("Open")
+    var focus by state(initialFocus)
     var support by remember { mutableStateOf<QueueSupport?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(revision) {
@@ -266,14 +266,14 @@ private fun RowScope.Stat(
 }
 
 @Composable
-fun Bench.RequestEditor(q: Row? = null, model: Row? = null) = Screen {
+fun Bench.RequestEditor(q: Row? = null, model: Row? = null, template: Row? = null) = Screen {
     val edit = can("queue:write")
     val context = LocalContext.current
     var title by state(q.str("title", model.str("name")))
     var person by state(q.str("requestedBy"))
     var quantity by rememberSaveable { mutableIntStateOf(q?.optInt("quantity", 1) ?: 1) }
     var priority by state(q.str("priority", "normal"))
-    var material by state(q.str("material"))
+    var material by state(q.str("material", template?.optJSONObject("settings").str("material")))
     var notes by state(q.str("notes"))
     var status by state(q.str("status", "requested"))
     var due by state(q.dueDate()?.toString().orEmpty())
@@ -287,9 +287,16 @@ fun Bench.RequestEditor(q: Row? = null, model: Row? = null) = Screen {
     var modelName by state(linked?.name ?: model?.name.orEmpty())
     var choosingModel by rememberSaveable { mutableStateOf(false) }
     var support by remember { mutableStateOf<QueueSupport?>(null) }
+    var suggested by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        if (!can("queue:read")) return@LaunchedEffect
         try {
             support = api.queueSupport(choices = true)
+            val previous = template.str("printerId")
+            if (!suggested && support?.printers?.any { it.id == previous } == true) {
+                printer = previous
+                suggested = true
+            }
         } catch (e: Exception) {
             // The form works without these. It only loses the suggestions and printer list.
             ensureActive()
@@ -456,8 +463,29 @@ private fun Bench.QueueModelPicker(cancel: () -> Unit, select: (Row) -> Unit) {
 }
 
 @Composable
-fun Bench.Prints() = Screen {
-    Feed("prints") { run ->
+fun Bench.Prints(modelId: String? = null, printerId: String? = null, initial: String = "all prints") = Screen {
+    var outcome by rememberSaveable(modelId) { mutableStateOf(initial) }
+    val scope = when {
+        printerId != null -> mapOf("printerId" to printerId)
+        modelId != null -> mapOf("modelPublicId" to modelId)
+        else -> emptyMap()
+    }
+    val all = outcome == "all prints"
+    val query = if (all) scope else scope + ("status" to outcome)
+    var totals by remember(scope, revision) { mutableStateOf<Row?>(null) }
+    LaunchedEffect(scope, revision) {
+        if (printerId != null) return@LaunchedEffect
+        try {
+            totals = api.call("prints/stats", scope)
+        } catch (_: Exception) {
+            ensureActive() // History still works without statistics.
+        }
+    }
+    Box(Modifier.padding(horizontal = 16.dp)) {
+        Choice("Result", outcome, listOf("all prints") + printOutcomes, true) { outcome = it }
+    }
+    val summary = totals?.takeIf { all && it.has("total") }
+    Feed("prints", query, header = summary?.let { { PrintSummary(it) } }) { run ->
         LinkRow({ open("Print details") { PrintEditor(run) } }) {
             Bar {
                 Text(run.optJSONObject("model").str("name", "Unknown model"), Modifier.weight(1f),
@@ -482,6 +510,28 @@ fun Bench.Prints() = Screen {
                 if (!run.isNull("filamentUsed"))
                     PrintMetric(Icons.Outlined.Scale, run.str("filamentUsed").removeSuffix(".0") + " g")
             }
+        }
+    }
+}
+
+val printOutcomes = listOf("in_progress", "success", "partial", "failed")
+
+@Composable
+private fun PrintSummary(stats: Row) {
+    Column(wide.benchPanel().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val count = stats.optInt("total")
+        Heading(if (count == 1) "1 print" else "$count prints")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!stats.isNull("successRate")) {
+                val rate = java.text.NumberFormat.getPercentInstance().format(stats.getDouble("successRate"))
+                Caption("$rate success rate")
+            }
+            Caption("${stats.optInt("successes")} successful")
+            Caption("${stats.optInt("failures")} failed")
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PrintMetric(Icons.Outlined.Schedule, "${stats.optInt("totalDurationMinutes")} min")
+            PrintMetric(Icons.Outlined.Scale, stats.str("totalFilament").removeSuffix(".0") + " g")
         }
     }
 }
@@ -552,6 +602,9 @@ private fun Bench.Printer(p: Row) = Screen {
     val accepted = p.words("acceptedExtensions")
     Form {
         if (p.make.isNotEmpty()) Section { Info("Model", p.make) }
+        if (can("print:read")) Action("Print history") {
+            open(p.name) { Prints(printerId = p.id) }
+        }
         maintenance?.find { it.id == p.id }?.let { upkeep ->
             Group {
                 LinkRow({ open(p.name) { PrinterTasks(p.id) } }) {

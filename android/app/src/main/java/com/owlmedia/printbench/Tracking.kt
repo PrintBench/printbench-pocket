@@ -48,6 +48,7 @@ class Tracker(private val context: Context, private val api: Api) {
         private set
 
     fun stop() {
+        api.device?.widget("Tracking", null)
         target = null
         manager.cancel(id)
     }
@@ -102,6 +103,7 @@ class Tracker(private val context: Context, private val api: Api) {
                 .addAction(Notification.Action.Builder(null, "Refresh", refresh).build())
                 .build()
         manager.notify(id, notification)
+        api.device?.widget("Tracking", label)
         target = item
     }
 

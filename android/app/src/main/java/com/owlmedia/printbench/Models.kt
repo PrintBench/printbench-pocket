@@ -29,7 +29,7 @@ import kotlinx.coroutines.*
 
 @Composable
 private fun Bench.Thumbnail(model: Row, detail: Boolean = false) {
-    val dark = isSystemInDarkTheme()
+    val dark = LocalDarkTheme.current
     val palette = remember(dark) {
         if (dark)
             listOf(0xff17393d, 0xff283328, 0xff3f302e, 0xff363428, 0xff302c44, 0xff393328, 0xff233447)
@@ -46,6 +46,7 @@ private fun Bench.Thumbnail(model: Row, detail: Boolean = false) {
                     withContext(Dispatchers.IO) {
                         runCatching {
                                 api.image(id).let {
+                                    if (detail) api.device?.capture("files/$id/thumbnail", it)
                                     BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap()
                                 }
                             }
@@ -114,14 +115,59 @@ private fun Meta(icon: ImageVector?, value: String) {
     }
 }
 
+private val quickFilters = mapOf("creator" to "creatorId", "collection" to "collectionId", "tag" to "tagId")
+
+@Composable
+private fun Bench.QuickResults(hits: List<Row>, showAll: () -> Unit) {
+    Form {
+        hits.forEach { hit ->
+            val kind = hit.str("kind")
+            val name = hit.str("label")
+            LinkRow({
+                if (kind == "model") model(hit.str("publicId"))
+                else open(name) { Models(mapOf(quickFilters.getValue(kind) to hit.id)) }
+            }) {
+                Heading(name)
+                Caption(listOfNotNull(kind.pretty(), hit.str("detail").optional()).joinToString(" · "))
+            }
+        }
+        Action("Search all models", run = showAll)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Bench.Models(group: Query = emptyMap()) {
     var query by state()
     var liked by rememberSaveable { mutableStateOf(false) }
-    val grid: @Composable ColumnScope.() -> Unit = {
+    val grid: @Composable ColumnScope.() -> Unit = grid@{
         val term =
             if (group.isEmpty()) searchTerm(query, "Search all models") { query = it } else ""
+        var submitted by rememberSaveable(query) { mutableStateOf(false) }
+        if (query.isNotBlank() && term != query.trim()) return@grid
+        if (!submitted && term.length in 1..200) {
+            var hits by remember(term) { mutableStateOf<List<Row>?>(null) }
+            LaunchedEffect(term, revision) {
+                hits = try {
+                    api.call("search/quick", mapOf("q" to term)).items("data").filter {
+                        it.str("kind") in quickFilters ||
+                            (it.str("kind") == "model" && it.str("publicId").isNotBlank())
+                    }
+                } catch (_: Exception) {
+                    ensureActive()
+                    emptyList() // Fall back to the full search on older servers.
+                }
+            }
+            val results = hits
+            if (results == null) {
+                CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                return@grid
+            }
+            if (results.isNotEmpty()) {
+                QuickResults(results) { submitted = true }
+                return@grid
+            }
+        }
         val path =
             when {
                 term.isNotEmpty() -> "search"
@@ -173,7 +219,7 @@ fun Bench.Models(group: Query = emptyMap()) {
             }
         }
     }
-    if (group.isNotEmpty()) {
+    if (group.isNotEmpty() || stack.isNotEmpty()) {
         Screen(content = grid)
         return
     }
@@ -184,7 +230,7 @@ fun Bench.Models(group: Query = emptyMap()) {
         CenterAlignedTopAppBar(
             title = {
                 Text(
-                    tabs[tab],
+                    "Models",
                     fontWeight = Bold,
                     fontSize = 17.sp,
                     maxLines = 1,
@@ -196,8 +242,8 @@ fun Bench.Models(group: Query = emptyMap()) {
                 Glyph(Icons.Outlined.Layers, "Collections") {
                     open("Collections") { ModelCollections() }
                 }
-                Glyph(Icons.Outlined.Add, "Import from URL") {
-                    open("Import from URL") { Transfer(null) }
+                Glyph(Icons.Outlined.Add, "Import model") {
+                    open("Import model") { Transfer(null) }
                 }
                 IconButton({ liked = !liked }, enabled = query.isEmpty()) {
                     Icon(
@@ -217,9 +263,22 @@ fun Bench.Models(group: Query = emptyMap()) {
 
 @Composable
 private fun Bench.ModelCollections() = Screen {
-    Feed("collections") { collection ->
-        LinkRow({ open(collection.name) { Models(mapOf("collectionId" to collection.id)) } }) {
-            Heading(collection.name)
+    Row(wide, horizontalArrangement = Arrangement.SpaceEvenly) {
+        TextButton({ open("Creators") { Screen { Directory("creators", "creatorId") } } }) {
+            Text("Creators")
+        }
+        TextButton({ open("Tags") { Screen { Directory("tags", "tagId") } } }) {
+            Text("Tags")
+        }
+    }
+    Directory("collections", "collectionId")
+}
+
+@Composable
+private fun Bench.Directory(path: String, filter: String) {
+    Feed(path) { entry ->
+        LinkRow({ open(entry.name) { Models(mapOf(filter to entry.id)) } }) {
+            Heading(entry.name)
         }
     }
 }
@@ -232,7 +291,7 @@ private fun Bench.modelActions(m: Row, detail: Boolean) =
             put("Add to queue") { open("New request") { RequestEditor(model = m) } }
         if (can("model:write")) {
             if (detail) put("Edit model") { open("Edit model") { EditModel(m) } }
-            put("Add to collection") { open("Add to collection") { Collections(m) } }
+            put("Manage collections") { open("Manage collections") { Collections(m) } }
             put("Move model") { open("Move model") { Transfer(m) } }
         }
         if (can("model:delete")) put("Delete model") { remove("models/${m.id}", m.name, detail) }
@@ -340,12 +399,14 @@ private fun Bench.ModelDetail(id: String) = Screen {
             Info("Library", m.str("libraryName"))
             Info("Folder", m.str("path", "Root"))
             Info("Size", m.sizeText())
+            if (can("print:read")) Action("Print history") { open(m.name) { Prints(m.id) } }
             m.optJSONObject("creator")?.let { GroupLink("Creator", it) }
                 ?: Info("Creator", "Unassigned")
             if (m.items("collections").isEmpty()) Info("Collection", "None")
             m.items("collections").forEach { GroupLink("Collection", it) }
         }
         Section("Files") {
+            if (!api.demo) Download("models/${m.id}/archive", m.name + ".zip", "Download ZIP")
             m.items("files").forEach { file ->
                 val send =
                     can("printer:read") &&
@@ -363,6 +424,8 @@ private fun Bench.ModelDetail(id: String) = Screen {
                         color = if (send) bench else LocalContentColor.current,
                     )
                     Caption(if (file.optBoolean("missing")) "Missing" else file.sizeText("size"))
+                    if (!api.demo && !file.optBoolean("missing"))
+                        Download("files/${file.id}/content", file.str("filename"), "Download file")
                 }
             }
         }
@@ -396,8 +459,18 @@ private fun Bench.Collections(m: Row) = Screen {
     if (members != null)
         Feed("collections") { collection ->
             val joined = collection.id in members.orEmpty()
-            Action(collection.name + if (joined) "  ✓" else "  ＋", !joined) {
-                save("models/${m.id}/collections/${collection.id}", null, "PUT")
+            val path = "models/${m.id}/collections/${collection.id}"
+            Action(collection.name + if (joined) "  ✓" else "  ＋") {
+                if (joined) {
+                    confirmation = Confirmation(
+                        "Remove from collection?",
+                        "Remove “${m.name}” from “${collection.name}”? Its files and other collections will stay unchanged.",
+                        "Remove",
+                    ) {
+                        write(path, method = "DELETE")
+                        back()
+                    }
+                } else save(path, null, "PUT")
             }
         }
     else failure?.let { Retry(it) { revision++ } } ?: CircularProgressIndicator()
@@ -413,7 +486,7 @@ fun validLink(value: String) =
         .getOrDefault(false)
 
 @Composable
-private fun Bench.Transfer(m: Row?) = Screen {
+fun Bench.Transfer(m: Row?, shared: String = "") = Screen {
     if (!can("library:read") || (m == null && !can("model:upload"))) {
         Form {
             Text(
@@ -423,7 +496,7 @@ private fun Bench.Transfer(m: Row?) = Screen {
         }
         return@Screen
     }
-    var input by state()
+    var input by state(shared)
     var destination by state()
     var library by state()
     var result by state()
@@ -494,6 +567,9 @@ private fun Bench.Transfer(m: Row?) = Screen {
             Action("Done") { back() }
         } else {
             val editable = job.isEmpty() && !pending
+            if (m == null && editable && !api.demo) Action("Upload a file") {
+                open("Upload a file") { UploadFile() }
+            }
             if (m != null)
                 Section("Move from " + m.str("libraryName")) {
                     Heading(m.name)
@@ -508,7 +584,7 @@ private fun Bench.Transfer(m: Row?) = Screen {
             }
             Caption(
                 if (m == null)
-                    "Use a MakerWorld or Thingiverse model page. Printables only allows downloads in a browser, so upload those files in PrintBench instead."
+                    "Use a MakerWorld or Thingiverse model page. Printables only allows downloads in a browser, so download those files first."
                 else
                     "Leave blank to keep the current folder. Notes, collections and share links stay with the model."
             )

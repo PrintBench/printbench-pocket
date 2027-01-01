@@ -49,7 +49,7 @@ class AppLockTest {
         shadowOf(ui.activity.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
         ui.onNodeWithText("Demo").performClick()
         val toggle = ui.onNodeWithContentDescription("App lock")
-        toggle.performClick()
+        toggle.performScrollTo().assertIsDisplayed().performClick()
         approve()
         toggle.assertIsOn().performClick()
         val stale = ui.runOnIdle { SystemPrompt.pending }

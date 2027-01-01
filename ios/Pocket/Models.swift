@@ -78,7 +78,7 @@ private struct Thumbnail: View {
       .task(id: model.thumbnailFileId) {
         image = nil
         if let id = model.thumbnailFileId,
-          let bytes = try? await bench.api.data("files/\(id)/thumbnail"), !Task.isCancelled
+          let bytes = try? await bench.api.thumbnail(id, detail: detail), !Task.isCancelled
         {
           image = UIImage(data: bytes)
         }
@@ -120,10 +120,11 @@ private struct ModelCard: View {
 private enum ModelGroup: Hashable {
   case creator(NamedItem)
   case collection(NamedItem)
+  case tag(NamedItem)
 
   var title: String {
     switch self {
-    case .creator(let item), .collection(let item): return item.name
+    case .creator(let item), .collection(let item), .tag(let item): return item.name
     }
   }
 
@@ -131,11 +132,29 @@ private enum ModelGroup: Hashable {
     switch self {
     case .creator(let item): return ["creatorId": item.id]
     case .collection(let item): return ["collectionId": item.id]
+    case .tag(let item): return ["tagId": item.id]
+    }
+  }
+}
+
+private struct QuickHit: Decodable {
+  let kind, id, label: String
+  let publicId, detail: String?
+  var group: ModelGroup? {
+    let item = NamedItem(id: id, name: label)
+    switch kind {
+    case "creator": return .creator(item)
+    case "collection": return .collection(item)
+    case "tag": return .tag(item)
+    default: return nil
     }
   }
 }
 
 struct Models: View {
+  @EnvironmentObject private var bench: Bench
+  @State private var matches: [QuickHit] = []
+  @State private var submitted = false
   @ScaledMetric(relativeTo: .body) private var cardWidth: CGFloat = 145
   private let group: ModelGroup?
   init() { group = nil }
@@ -152,14 +171,27 @@ struct Models: View {
       if let group {
         grid.pocketTitle(group.title)
       } else {
-        grid.searchable(
+        searchResults.searchable(
           text: $query, placement: .navigationBarDrawer(displayMode: .always),
           prompt: "Search all models")
+          .onSubmit(of: .search) { submitted = true }
           .task(id: query) {
+            submitted = false
+            matches = []
+            let text = query.clean
+            guard !text.isEmpty else { term = ""; return }
             do {
               try await Task.sleep(for: .milliseconds(300))
-              term = query.clean
-            } catch {}
+              if text.utf16.count <= 200 && !submitted {
+                let page: Page<QuickHit> = try await bench.api.get("search/quick", ["q": text])
+                try Task.checkCancellation()
+                matches = page.data.filter { $0.publicId != nil || $0.group != nil }
+              }
+            } catch {
+              if Task.isCancelled { return }
+              // Older servers can still search the complete model library.
+            }
+            term = text
           }
           .toolbar {
             Button {
@@ -171,7 +203,7 @@ struct Models: View {
               target = nil
               action = .importURL
             } label: {
-              Label("Import from URL", systemImage: "plus")
+              Label("Import model", systemImage: "plus")
             }
             Button {
               liked.toggle()
@@ -184,6 +216,31 @@ struct Models: View {
     .navigationDestination(item: $selection) { ModelScreen(id: $0) }
     .navigationDestination(isPresented: $showingCollections) { ModelCollections() }
     .sheet(item: $action) { item in OperationSheet(operation: item, model: target) }
+  }
+
+  @ViewBuilder private var searchResults: some View {
+    if !submitted && !matches.isEmpty && term == query.clean {
+      List {
+        ForEach(matches.indices, id: \.self) { index in
+          let hit = matches[index]
+          NavigationLink {
+            if let group = hit.group { Models(group: group) }
+            else if let id = hit.publicId { ModelScreen(id: id) }
+          } label: {
+            VStack(alignment: .leading, spacing: 4) {
+              Text(hit.label).font(.headline)
+              Text([hit.kind.capitalized, hit.detail].compactMap { $0 }.joined(separator: " · "))
+                .font(.caption).foregroundStyle(Color.muted)
+            }
+          }
+        }
+        Button("Search all models") { submitted = true }
+      }
+    } else if !query.clean.isEmpty && term != query.clean {
+      ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+    } else {
+      grid
+    }
   }
 
   private var grid: some View {
@@ -267,6 +324,11 @@ struct ModelScreen: View {
         LabeledContent("Library", value: model.libraryName)
         LabeledContent("Folder", value: model.path ?? "Root").textSelection(.enabled)
         LabeledContent("Size", value: model.size)
+        if bench.can("print:read") {
+          NavigationLink("Print history") {
+            History(modelID: model.id).pocketTitle(model.name)
+          }
+        }
         if let creator = model.creator {
           NavigationLink {
             Models(group: .creator(creator))
@@ -289,6 +351,9 @@ struct ModelScreen: View {
         }
       }
       Section("Files") {
+        if !bench.api.isDemo {
+          DownloadFile(path: "models/" + model.id + "/archive", name: model.name + ".zip", label: "Download ZIP")
+        }
         ForEach(model.files ?? []) { file in
           let label = VStack(alignment: .leading) {
             Text(file.filename)
@@ -307,6 +372,9 @@ struct ModelScreen: View {
             }
           } else {
             label
+          }
+          if !bench.api.isDemo && !file.missing {
+            DownloadFile(path: "files/" + file.id + "/content", name: file.filename, label: "Download file")
           }
         }
       }
@@ -389,12 +457,28 @@ struct ModelEditor: View {
 
 private struct ModelCollections: View {
   var body: some View {
-    Feed(path: "collections") { (collections: [NamedItem]) in
-      ForEach(collections) { collection in
-        NavigationLink(collection.name) {
-          Models(group: .collection(collection))
+    VStack(spacing: 0) {
+      HStack(spacing: 24) {
+        NavigationLink {
+          directory("creators", group: ModelGroup.creator).pocketTitle("Creators")
+        } label: {
+          Label("Creators", systemImage: "person.2")
         }
-      }
+        NavigationLink {
+          directory("tags", group: ModelGroup.tag).pocketTitle("Tags")
+        } label: {
+          Label("Tags", systemImage: "tag")
+        }
+      }.padding(.horizontal).frame(minHeight: 44)
+      directory("collections", group: ModelGroup.collection)
     }.pocketTitle("Collections")
+  }
+
+  private func directory(_ path: String, group: @escaping (NamedItem) -> ModelGroup) -> some View {
+    Feed(path: path) { (entries: [NamedItem]) in
+      ForEach(entries) { entry in
+        NavigationLink(entry.name) { Models(group: group(entry)) }
+      }
+    }
   }
 }

@@ -104,10 +104,10 @@ extension API {
 }
 
 struct QueueScreen: View {
-  private enum Focus: Hashable { case open, overdue, soon, printing, closed }
+  enum Focus: Hashable { case open, overdue, soon, printing, closed }
   @EnvironmentObject var bench: Bench
   @Environment(\.dynamicTypeSize) private var type
-  @State private var focus = Focus.open
+  @State var focus = Focus.open
   @State private var pending: Removal?
   @State private var support: QueueSupport?
   @State private var failure: String?
@@ -252,15 +252,17 @@ struct RequestEditor: View {
   @State private var printer: String
   @State private var hasDueDate: Bool
   @State private var due: Date
-  init(item: RequestItem? = nil, model: Model? = nil) {
+  private let suggestedPrinter: String?
+  init(item: RequestItem? = nil, model: Model? = nil, template: Run? = nil) {
+    suggestedPrinter = template?.printerId
     self.item = item
     _selectedModel = State(
-      initialValue: item?.model ?? model.map { ModelLink(publicId: $0.id, name: $0.name) })
-    _title = State(initialValue: item?.title ?? model?.name ?? "")
+      initialValue: item?.model ?? template?.model ?? model.map { ModelLink(publicId: $0.id, name: $0.name) })
+    _title = State(initialValue: item?.title ?? template?.model.name ?? model?.name ?? "")
     _priority = State(initialValue: item?.priority ?? "normal")
     _status = State(initialValue: item?.status ?? "requested")
     _quantity = State(initialValue: item?.quantity ?? 1)
-    _material = State(initialValue: item?.material ?? "")
+    _material = State(initialValue: item?.material ?? template?.settings?["material"]?.text ?? "")
     _notes = State(initialValue: item?.notes ?? "")
     _person = State(initialValue: item?.requestedBy ?? "")
     _printer = State(initialValue: Self.key(item?.printer))
@@ -383,7 +385,12 @@ struct RequestEditor: View {
       }
     }.task {
       // The form works without these. It only loses the suggestions and printer list.
+      let firstLoad = support == nil
+      guard bench.can("queue:read") else { return }
       support = try? await bench.api.queueSupport(choices: true)
+      if firstLoad, let suggestedPrinter, printers.contains(where: { $0.id == suggestedPrinter }) {
+        printer = suggestedPrinter
+      }
     }.sheet(isPresented: $choosingModel) {
       QueueModelPicker { model in
         if title.clean.isEmpty || title == selectedModel?.name { title = model.name }

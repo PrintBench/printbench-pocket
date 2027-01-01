@@ -121,6 +121,7 @@ internal class AppLock(private val activity: ComponentActivity) {
         if (action != Request.Unlock) {
             enabled = action == Request.Enable
             prefs.edit().putBoolean("enabled", enabled).apply()
+            if (enabled) WorkshopWidget.hide(activity)
             if (enabled) activity.window.addFlags(FLAG_SECURE) else activity.window.clearFlags(FLAG_SECURE)
         }
         activity.window.decorView.alpha = 1f

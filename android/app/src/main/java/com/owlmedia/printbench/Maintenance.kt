@@ -91,6 +91,7 @@ suspend fun Bench.loadMaintenance() {
         val latest = api.every("maintenance")
         if (request != maintenanceRequest) return
         maintenance = latest
+        api.device?.widget("Maintenance due", maintenanceDue.toString())
         maintenanceFailure = null
     } catch (e: Exception) {
         currentCoroutineContext().ensureActive()

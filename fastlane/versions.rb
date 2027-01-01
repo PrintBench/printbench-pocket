@@ -9,7 +9,7 @@ module Versions
   PENDING = "../releases/unreleased.json"
   EMPTY = { "shared" => [], "ios" => [], "android" => [] }.freeze
   PROJECTS = {
-    ios: ["../ios/PrintBench Pocket.xcodeproj/project.pbxproj", 4,
+    ios: ["../ios/PrintBench Pocket.xcodeproj/project.pbxproj", 6,
           /^(\s*MARKETING_VERSION = )([\d.]+);$/, /^(\s*CURRENT_PROJECT_VERSION = )(\d+);$/],
     android: ["../android/app/build.gradle.kts", 1,
               /^(\s*versionName = ")([\d.]+)"$/, /^(\s*versionCode = )(\d+)$/]

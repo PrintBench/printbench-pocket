@@ -4,7 +4,7 @@ import SwiftUI
 struct Run: Decodable, Identifiable {
   let id, status, createdAt: String
   let model: ModelLink
-  let printerName, notes: String?
+  let printerId, printerName, notes: String?
   let filamentUsed: Double?
   let durationMinutes, rating: Int?
   let startedAt, finishedAt: String?
@@ -66,44 +66,102 @@ private func decimal(_ value: String, _ label: String, max: Double = 100000, who
   return number
 }
 
+private let printOutcomes = ["in_progress", "success", "partial", "failed"]
+
+private struct PrintTotals: Decodable {
+  let total, successes, failures, totalDurationMinutes: Int
+  let totalFilament: Double
+  let successRate: Double?
+}
+
 struct History: View {
+  @EnvironmentObject private var bench: Bench
+  var modelID: String? = nil
+  var printerID: String? = nil
+  @State var outcome = ""
+  @State private var totals: PrintTotals?
+  private var scope: [String: String] {
+    if let printerID { return ["printerId": printerID] }
+    return modelID.map { ["modelPublicId": $0] } ?? [:]
+  }
+  private var query: [String: String] {
+    var params = scope
+    if !outcome.isEmpty { params["status"] = outcome }
+    return params
+  }
+  private func refreshTotals() async {
+    guard printerID == nil else { return }
+    let value: PrintTotals? = try? await bench.api.get("prints/stats", scope)
+    if !Task.isCancelled { totals = value }
+  }
   var body: some View {
-    Feed(path: "prints", panels: true) { (runs: [Run]) in
-      ForEach(runs) { run in
-        NavigationLink {
-          PrintEditor(run: run)
-        } label: {
-          VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-              Text(run.model.name).font(.body.weight(.semibold)).foregroundStyle(Color.ink)
-              Spacer(minLength: 4)
-              Badge(
-                text: run.status,
-                color: run.status == "success"
-                  ? .positive
-                  : run.status == "failed" ? .critical : run.status == "partial" ? .warning : .bench
-              )
-            }
-            if let printer = run.printerName {
-              Label(printer, systemImage: "printer").font(.subheadline)
+    VStack(spacing: 0) {
+      HStack {
+        Text("Result").font(.subheadline)
+        Spacer()
+        Picker("Result", selection: $outcome) {
+          Text("All prints").tag("")
+          ForEach(printOutcomes, id: \.self) {
+            Text($0.replacingOccurrences(of: "_", with: " ").capitalized)
+          }
+        }.labelsHidden().accessibilityLabel("Filter prints")
+      }.padding(.horizontal, 16)
+      Feed(path: "prints", query: query, panels: true, refreshed: refreshTotals) { [totals] (runs: [Run]) in
+        if outcome.isEmpty, let totals {
+          VStack(alignment: .leading, spacing: 6) {
+            Text("\(totals.total) \(totals.total == 1 ? "print" : "prints")")
+              .font(.headline)
+            TagLayout {
+              if let rate = totals.successRate {
+                Text("\(rate.formatted(.percent.precision(.fractionLength(0)))) success rate")
+              }
+              Text("\(totals.successes) successful")
+              Text("\(totals.failures) failed")
             }
             TagLayout {
-              if let date = Date(timestamp: run.createdAt) {
-                Text(date, format: .dateTime.day().month(.abbreviated).year())
-              } else {
-                Text(String(run.createdAt.prefix(10)))
+              Label("\(totals.totalDurationMinutes) min", systemImage: "clock")
+              Label("\(totals.totalFilament.formatted()) g", systemImage: "scalemass")
+            }.labelStyle(CardLabel())
+          }.font(.subheadline).workshopRow()
+        }
+        ForEach(runs) { run in
+          NavigationLink {
+            PrintEditor(run: run)
+          } label: {
+            VStack(alignment: .leading, spacing: 8) {
+              HStack(alignment: .firstTextBaseline) {
+                Text(run.model.name).font(.body.weight(.semibold)).foregroundStyle(Color.ink)
+                Spacer(minLength: 4)
+                Badge(
+                  text: run.status,
+                  color: run.status == "success"
+                    ? .positive
+                    : run.status == "failed" ? .critical : run.status == "partial" ? .warning : .bench
+                )
               }
-              if let minutes = run.durationMinutes {
-                Label("\(minutes) min", systemImage: "clock")
+              if let printer = run.printerName {
+                Label(printer, systemImage: "printer").font(.subheadline)
               }
-              if let grams = run.filamentUsed {
-                Label("\(grams.formatted()) g", systemImage: "scalemass")
-              }
-            }.font(.caption.monospacedDigit())
-          }.labelStyle(CardLabel()).foregroundStyle(Color.muted)
-        }.workshopRow()
-      }
+              TagLayout {
+                if let date = Date(timestamp: run.createdAt) {
+                  Text(date, format: .dateTime.day().month(.abbreviated).year())
+                } else {
+                  Text(String(run.createdAt.prefix(10)))
+                }
+                if let minutes = run.durationMinutes {
+                  Label("\(minutes) min", systemImage: "clock")
+                }
+                if let grams = run.filamentUsed {
+                  Label("\(grams.formatted()) g", systemImage: "scalemass")
+                }
+              }.font(.caption.monospacedDigit())
+            }.labelStyle(CardLabel()).foregroundStyle(Color.muted)
+          }.workshopRow()
+        }
+      }.id(query)
     }
+    // Totals belong to the history screen. Replacing the filtered feed must not cancel them.
+    .task(id: bench.revision) { await refreshTotals() }
   }
 }
 struct PrintEditor: View {
@@ -111,6 +169,7 @@ struct PrintEditor: View {
   @Environment(\.dismiss) var dismiss
   let model: Model?
   let run: Run?
+  let template: Run?
   @State var status: String
   @State var printer: String
   @State var notes: String
@@ -130,13 +189,19 @@ struct PrintEditor: View {
     return fields
   }
   @State var choosing = false
-  init(model: Model? = nil, run: Run? = nil) {
+  init(model: Model? = nil, run: Run? = nil, template: Run? = nil) {
+    self.template = template
     self.model = model
     self.run = run
     _status = State(initialValue: run?.status ?? "success")
-    _printer = State(initialValue: run?.printerName ?? "")
+    _printer = State(initialValue: (run ?? template)?.printerName ?? "")
     _notes = State(initialValue: run?.notes ?? "")
-    _fields = State(initialValue: Self.initial(run))
+    var fields = Self.initial(run ?? template)
+    if template != nil {
+      fields["durationMinutes"] = nil
+      fields["filamentUsed"] = nil
+    }
+    _fields = State(initialValue: fields)
     _lines = State(initialValue: run?.lines ?? [])
     _start = State(initialValue: run?.startedAt.flatMap(Date.init(timestamp:)))
     _finish = State(initialValue: run?.finishedAt.flatMap(Date.init(timestamp:)))
@@ -216,6 +281,7 @@ struct PrintEditor: View {
     let old = Self.initial(run)
     var body: [String: Any] = [:]
     if let model { body["modelPublicId"] = model.id }
+    if let template { body["modelPublicId"] = template.model.publicId }
     if status != run?.status { body["status"] = status }
     if printer != (run?.printerName ?? "") { body["printerName"] = printer.nullable }
     if notes != (run?.notes ?? "") { body["notes"] = notes.nullable }
@@ -273,14 +339,18 @@ struct PrintEditor: View {
   }
   var body: some View {
     Form {
-      if let link = run?.model, bench.can("model:read") {
+      if let link = (run ?? template)?.model, bench.can("model:read") {
         NavigationLink(link.name) { ModelScreen(id: link.publicId) }
       } else {
-        Text(model?.name ?? run?.model.name ?? "")
+        Text(model?.name ?? (run ?? template)?.model.name ?? "")
+      }
+      if template != nil {
+        Text("New log using the saved setup. Record fresh times and spool usage. Saving does not start a printer.")
+          .font(.footnote).foregroundStyle(.secondary)
       }
       Section("Print details") {
         Picker("Result", selection: $status) {
-          ForEach(["in_progress", "success", "partial", "failed"], id: \.self) {
+          ForEach(printOutcomes, id: \.self) {
             Text($0.replacingOccurrences(of: "_", with: " ").capitalized)
           }
         }
@@ -289,7 +359,7 @@ struct PrintEditor: View {
         }
         Picker("File printed", selection: binding("fileId")) {
           Text("Not recorded").tag("")
-          if let file = run?.file, !files.contains(where: { $0.id == file.id }) {
+          if let file = (run ?? template)?.file, !files.contains(where: { $0.id == file.id }) {
             Text(file.filename ?? "Recorded file").tag(file.id)
           }
           ForEach(files) { Text($0.filename).tag($0.id) }
@@ -341,6 +411,17 @@ struct PrintEditor: View {
         }
       }
       settings
+      if let run, edit || bench.can("queue:write") {
+        Section("Print again") {
+          if bench.can("queue:write") {
+            NavigationLink("Queue again") { RequestEditor(template: run) }
+          }
+          if edit {
+            NavigationLink("Log another print") { PrintEditor(template: run) }
+          }
+          Text("Review a new draft. Nothing is sent to the printer.").font(.footnote)
+        }
+      }
       if let run, run.status == "in_progress" {
         TrackButton(target: .init(source: .prints, id: run.id, name: run.model.name))
       }
@@ -363,7 +444,7 @@ struct PrintEditor: View {
       .task {
         if let model {
           files = model.files ?? []
-        } else if let run, edit, bench.can("model:read") {
+        } else if let run = run ?? template, edit, bench.can("model:read") {
           do {
             let detail: Model = try await bench.api.get("models/" + run.model.publicId)
             files = detail.files ?? []

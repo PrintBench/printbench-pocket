@@ -28,10 +28,11 @@ Pocket connects to your self-hosted [PrintBench](https://github.com/PrintBench/p
 
 ## Features
 
-- **Browse your model library.** Search by name, browse creators and collections, look through model files and save favourites.
-- **Organise and import models.** Update names and notes, add models to collections or import links from MakerWorld and Thingiverse into a writable library.
+- **Check the workshop.** Open Pocket to see active print logs, overdue requests, upcoming maintenance and low-stock spools. Tap an item to inspect it or choose one of the five tabs. Return via the PrintBench mark → **Workshop dashboard**.
+- **Browse your model library.** Search models, creators, collections and tags in one box, browse creators, tags and collections, look through model files and save favourites.
+- **Organise and import models.** Update names and notes, manage collection membership or import links from MakerWorld and Thingiverse into a writable library.
 - **Manage the print queue.** Create and update requests, link them to models, assign them to a printer and see what is overdue.
-- **Keep track of filament.** Add filaments manually or from the catalogue, record spool measurements and inspect stock changes.
+- **Keep track of filament.** Add filaments manually or from the catalogue, edit spool labels, locations and notes, record measurements and inspect stock changes.
 - **Log your prints.** Record photos, notes, ratings, settings and filament use for each print.
 - **Check printers and send files.** See every printer you own with its make and model, view the status of the connected ones and send them compatible files with the required permissions.
 - **Keep up with maintenance.** See how many tasks are due, read the steps, tools and supplies for each, and record them as done.
@@ -53,9 +54,13 @@ Pocket connects to your self-hosted [PrintBench](https://github.com/PrintBench/p
 If you are in the Debug workshop, choose **Demo → Set up my server** first.
 
 1. In PrintBench on desktop, create a personal API token in Account settings. Choose the access needed below. Your account role still applies.
-2. Choose **Get started** and enter the HTTPS URL of your instance. Include any reverse proxy path. Pocket also accepts an address ending in `/api/v1`. Use a direct address with a trusted certificate. Redirects are refused. For local simulator development, HTTP works on loopback, for example `http://127.0.0.1:3000`.
+2. Choose **Get started** and enter the HTTPS URL of your instance. Include any reverse proxy path. Pocket also accepts an address ending in `/api/v1`. Use a direct address with a trusted certificate. Authenticated API calls never follow redirects. Downloads use a separate signed link without your token. For local simulator development, HTTP works on loopback, for example `http://127.0.0.1:3000`.
 3. Choose **Continue**, paste the token and select **Verify connection**. The token guide links to your server’s Account settings. Review the account name, optionally enable **App lock**, and check access for each tab before choosing **Open PrintBench** to save the connection.
 4. Tap the PrintBench mark to check the connection, see scopes, stop tracking or disconnect. Pocket saves one connection using the device-only Keychain on iOS or encryption with an Android Keystore key on Android. Disconnect removes it from the phone. Revoke the token on desktop if needed.
+
+### Choose an appearance
+
+Tap the PrintBench mark to open **Connection**. Under **Appearance**, choose **Light** or **Dark** to use that mode whenever you open Pocket on this device. Choose **System** (the default) to follow the device setting.
 
 ### Lock Pocket on this device
 
@@ -70,14 +75,14 @@ App lock is off by default and stays on across disconnects. If you remove the de
 
 | Area          | Access                            | Available actions                                                                                                     |
 | ------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Models        | `model:read`                      | Browse thumbnails, search, view likes, files and details                                                              |
-| Model changes | `model:write`, `like:write`       | Edit names and notes, add to collections, like or unlike                                                              |
+| Models        | `model:read`                      | Browse models by creator, tag or collection, search, view likes, files and details                                                              |
+| Model changes | `model:write`, `like:write`       | Edit names and notes, add to or remove from collections, like or unlike                                                              |
 | Move          | `model:write`, `library:read`     | Move files to another writable library                                                                                |
-| URL imports   | `model:upload`, `library:read`    | Import a model page into a writable library                                                                           |
+| Import / upload | `model:upload`, `library:read`    | Import a model page or upload a file into a writable library                                                                           |
 | Delete        | `model:delete`                    | Remove a model from the library and keep its files                                                                    |
 | Queue         | `queue:read`, `queue:write`       | View, add, edit and delete requests, change status or printer                                                             |
-| Filaments     | `filament:read`, `filament:write` | Add manually or from the catalogue, edit or archive, manage spools and inspect stock changes                          |
-| Prints        | `print:read`, `print:write`       | View history, log a print from a model, edit details and attach photos.           |
+| Filaments     | `filament:read`, `filament:write` | Add manually or from the catalogue, edit or archive, edit spools and inspect stock changes                          |
+| Prints        | `print:read`, `print:write`       | View totals, filter history, log a print from a model, edit details and attach photos           |
 | Printers      | `printer:read`, `printer:send`    | List printers, check status and send compatible files from a model                                                    |
 | Maintenance   | `printer:read`, `print:write`     | See what upkeep each printer is due and how to do it, record a task as done, undo a record                            |
 
@@ -86,6 +91,32 @@ Read scopes alone enable browsing. The printer status endpoint also requires `pr
 Instance administration, printer setup, user management, logs and diagnostics remain on desktop.
 
 Printers added in PrintBench without a connection are listed with their make and model. They have no status and are not offered when sending a file. Older servers send no make or model, so Pocket leaves them out.
+
+### Workshop dashboard
+
+The dashboard shows sections permitted by your token. Use the refresh arrow to reload them. Active prints are logs marked in progress. A printer reporting live activity without a log is still visible in **Printers**. The dashboard shows up to three active prints and three overdue requests, with links to the full lists. Low stock uses each spool’s own threshold. Larger inventories can take longer because the server returns spool balances per filament.
+
+### Home Screen and offline browsing
+
+Long-press Pocket for **New request**, **Add filament**, **Import model** or **Search or log print**. To log a print, select a search result and choose **Log print**. Each action opens a screen for review. Your launcher may limit the number of shortcuts it shows.
+
+Add the **Workshop** widget to see open requests, low-stock spools, maintenance due and tracked status. Visit Workshop to refresh the counts. Tracking follows the same refresh schedule as the Live Activity or Android notification. The widget has no token and cannot contact your server. App lock clears and hides the widget data. Live Activities and notifications have separate controls.
+
+Turn on **Connection → Save offline** to keep up to 20 recent model details and thumbnails, plus queue and filament summaries on this device. Open a model after enabling the option to save it. Use **Browse saved data** in Connection or on the retry screen when a saved server is unreachable. These copies are read-only and may be stale. **Refresh saved data** updates queue and stock. Turning off the option, forgetting the connection or disconnecting removes the copies. Files explicitly exported to another app remain there.
+
+### Review print history
+
+Open **Prints** for the workshop or **Print history** in a model’s Details for that model alone. Select a result to list in-progress, successful, partial or failed prints. Choose **All prints** to see totals across all pages, including time and filament use. The success rate counts only successful and failed prints. It stays hidden until there is at least one of those outcomes. If the server cannot return totals, the list still works.
+
+In **Printers**, select a printer and open **Print history** to see prints linked to its ID. This includes reference printers. A name alone does not establish a match. Printer history requires both read scopes and a server supporting the printer filter. Overall totals are hidden in this view.
+
+### Print again
+
+Open a saved print and scroll to **Print again**. **Queue again** prepares a new request with the model and material, and selects the previous printer if available in the queue choices. **Log another print** copies the saved model, printer, file and print settings. It starts with a fresh result, timing, notes, rating and spool usage. Review the draft and choose **Add to queue** or **Save print**. Neither action sends a job. Each option requires its corresponding write scope.
+
+### Manage a spool
+
+Open **Filaments**, choose the material and spool, then select **Edit spool** to set its purchase cost, empty weight and low-stock threshold in grams. Enter the net weight of filament when recording a measurement. Changing empty weight does not adjust stock. **Print usage** lists the model, date, outcome and grams for each run. In-progress amounts are estimates. **Archive spool** requires confirmation, removes the spool from stock and pickers and keeps historical usage.
 
 ### Record a print
 
@@ -102,6 +133,7 @@ Open a saved record in **Prints → Print photos** to see pictures attached to t
 | [Connect to PrintBench](#connect-to-printbench) | Server address, personal API tokens and permission scopes |
 | [Models, queue and filament](#models-queue-and-filament) | Working with libraries, requests and spools |
 | [Live Activities](#live-activities) | iPhone Live Activities, Android tracking notifications and refresh behaviour |
+| [API coverage](docs/api-coverage.md) | Workshop tasks, API endpoints and desktop features |
 | [Project guide](CLAUDE.md) | iOS and Android source layout and development conventions |
 | [Testing](docs/testing.md) | Build, UI and manual device checks |
 | [Fastlane](docs/fastlane.md) | Offline smoke checks, screenshots and release automation |
@@ -110,7 +142,8 @@ Open a saved record in **Prints → Print photos** to see pictures attached to t
 
 ### Models, queue and filament
 
-- Open **Collections** from Models to browse the collections you can access. You can also open a model and tap a creator or collection in Details. Use Back to return to your previous results.
+- Type into the Models search box for quick matches across models, creators, tags and collections. Choose **Search all models** for the complete model results. Pocket falls back to full model search if quick search is unavailable.
+- Open **Collections** from Models to browse the collections you can access. Choose **Creators** or **Tags** there to browse models by either one. You can also open a model and tap a creator or collection in Details. Use Back to return to your previous results.
 - In Queue, choose Open or Closed and swipe left on a request, or open it and choose **Delete request**. Confirm to remove it permanently. Change its status to Cancelled instead to keep a record.
 - With an up-to-date server, Queue shows how many requests are open, overdue, due soon and printing. Tap a count to see only those. Each request shows its reference, such as PB-001.
 - Choose a model when adding or editing a request, or describe something that is not in your library yet and link it later. You can search by name and open the linked model from the saved request.
@@ -118,8 +151,11 @@ Open a saved record in **Prints → Print photos** to see pictures attached to t
 - Mark a request Failed or Re-print to keep it open. Marking a linked request Printed or Failed also logs a print.
 - Older servers have no references, counts, printers, Failed or Re-print, so Pocket leaves them out.
 - In Filaments, swipe left or open the filament’s **…** menu and choose **Delete filament**. Confirming archives the filament and removes its spools from stock totals. Existing print history is preserved.
-- Tap **+** in Models to import a MakerWorld or Thingiverse model page. Connect your account for that site in PrintBench's Account settings first. Printables only allows downloads in a browser, so those files need uploading in PrintBench instead. Choose a writable library and keep the sheet open to see the result. The server continues the import if you leave. The demo simulates a new model without fetching the URL.
-- Long-press a model card or open the model to queue it, add it to an existing collection, move it or delete it. Deletion requires confirmation and keeps the files on disk. Subsequent scans skip that model.
+- Tap **+** in Models to import a MakerWorld or Thingiverse model page. Connect your account for that site in PrintBench's Account settings first. Printables only allows downloads in a browser, so download those files first. Choose a writable library and keep the sheet open to see the result. The server continues the import if you leave. The demo simulates a new model without fetching the URL.
+- Share a MakerWorld or Thingiverse link to Pocket from another app. On iOS, confirm the handoff and open Pocket within 15 minutes. Only the latest pending link is offered. Review it and select a library before importing.
+- To upload a local file or ZIP, choose **+ → Upload a file** in Models, select a file and library, and tap **Upload**. Keep Pocket open during transfer. **Check upload** shows indexing progress. Android temporarily copies the source, so allow enough free space.
+- Open **Files** in model details to download an individual file or the complete ZIP. On iOS, choose **Save or share** after downloading. On Android, choose a save location and then share the saved file if needed. Real file transfers are unavailable in Demo.
+- Long-press a model card or open the model to queue it, manage its collections, move it or delete it. In **Manage collections**, tap a plus to add the model or a tick to confirm removal from that collection alone. Deletion requires confirmation and keeps the files on disk. Subsequent scans skip that model.
 - Moving requires a server that supports `POST /api/v1/models/{publicId}/move` and a running worker. Both libraries must be writable. Leave the path blank to preserve the existing folder. Older servers also omit creator and collection names from list responses. Open the model for full details.
 - Tap **Add filament** in Filaments and choose **Enter manually** or **From catalogue**. Search the bundled data on your server by brand, product, material or colour. Select a colour and review the suggested fields before saving. Under **Stock**, set how many spools you have and how much is left on each, or choose 0 to add spools later. Open the saved filament’s **…** menu to edit its details.
 

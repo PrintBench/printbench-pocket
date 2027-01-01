@@ -219,9 +219,16 @@ extension String {
 enum Removal {
   case request(RequestItem)
   case filament(Filament)
+  case spool(Spool)
+
+  var verb: String {
+    if case .spool = self { return "Archive" }
+    return "Delete"
+  }
 
   var title: String {
     switch self {
+    case .spool(let item): return "Archive “\(item.name)”?"
     case .request(let item): return "Delete “\(item.title)”?"
     case .filament(let item): return "Delete “\(item.name)”?"
     }
@@ -229,6 +236,8 @@ enum Removal {
 
   var message: String {
     switch self {
+    case .spool:
+      return "This spool will leave stock totals and spool pickers. Past prints and usage will be kept."
     case .request:
       return
         "This permanently removes the request from the queue. To keep a record, change its status to Cancelled instead."
@@ -240,6 +249,8 @@ enum Removal {
 
   @MainActor func perform(on bench: Bench) async throws {
     switch self {
+    case .spool(let item):
+      try await bench.write("spools/" + item.id, method: "DELETE")
     case .request(let item):
       try await bench.write("queue/" + item.id, method: "DELETE")
       if let target = bench.tracking, target.source == .queue, target.id == item.id {
@@ -268,7 +279,7 @@ private struct RemovalConfirmation: ViewModifier {
           get: { pending != nil }, set: { if !$0 { pending = nil } }
         ), presenting: pending
       ) { item in
-        Button("Delete", role: .destructive) {
+        Button(item.verb, role: .destructive) {
           busy = true
           Task {
             defer { busy = false }
@@ -283,7 +294,7 @@ private struct RemovalConfirmation: ViewModifier {
         Text(item.message)
       }
       .alert(
-        "Couldn’t delete",
+        "Couldn’t complete action",
         isPresented: Binding(
           get: { failure != nil }, set: { if !$0 { failure = nil } }
         )

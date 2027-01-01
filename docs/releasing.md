@@ -23,7 +23,7 @@ against the feature and remove duplicates.
    features and major for breaking changes. With [Fastlane](fastlane.md)
    installed, run `bundle exec fastlane prepare_release version:1.1.0`
    once, substituting the chosen version. This increments the shared build
-   number, updates Pocket and PocketLive in both configurations and Android,
+   number, updates Pocket, PocketLive and PocketShare in both configurations and Android,
    appends the notes to [history.json](../releases/history.json), clears the
    pending lists and runs both verification scripts with the expected tags.
    Each platform needs at least one shared or platform-specific note.
@@ -43,6 +43,8 @@ The 1.0.0 build 1 entry records the starting project settings only. It cannot
 be tagged through this process and makes no claim about an App Store release.
 
 ## iOS and App Store
+
+For device builds, provision the Pocket, PocketLive and PocketShare targets with the shared App Group `group.com.owlmedia.printbench.pocket`. The share extension uses `com.owlmedia.printbench.share`. Verify both extensions on a signed device before distribution.
 
 **Draft Pocket release** builds both configurations and packages the tracked
 source, unsigned Release simulator app, licence notices and SHA-256 checksums.

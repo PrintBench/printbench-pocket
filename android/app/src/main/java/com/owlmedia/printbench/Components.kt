@@ -35,9 +35,9 @@ val rule
 val highlight
     @Composable get() = MaterialTheme.colorScheme.primaryContainer
 val green
-    @Composable get() = if (isSystemInDarkTheme()) Color(0xff63db99) else Color(0xff147344)
+    @Composable get() = if (LocalDarkTheme.current) Color(0xff63db99) else Color(0xff147344)
 val orange
-    @Composable get() = if (isSystemInDarkTheme()) Color(0xffffbe60) else Color(0xff94520a)
+    @Composable get() = if (LocalDarkTheme.current) Color(0xffffbe60) else Color(0xff94520a)
 val critical
     @Composable get() = MaterialTheme.colorScheme.error
 val muted
@@ -315,8 +315,8 @@ class Bench(
     var busy by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
     var confirmation by mutableStateOf<Confirmation?>(null)
-    var tab by mutableIntStateOf(0)
-    val stacks = List(5) { mutableStateListOf<Page>() }
+    var tab by mutableIntStateOf(tabs.size)
+    val stacks = List(tabs.size + 1) { mutableStateListOf<Page>() }
     val stack
         get() = stacks[tab]
 
@@ -403,7 +403,7 @@ fun Bench.Screen(
                     Glyph(Icons.Outlined.ChevronLeft, "Back") { back() }
                 }
             Text(
-                stack.lastOrNull()?.title ?: tabs[tab],
+                stack.lastOrNull()?.title ?: tabs.getOrElse(tab) { "Workshop" },
                 Modifier.fillMaxWidth(.46f),
                 fontWeight = Bold,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -455,6 +455,7 @@ fun Bench.Feed(
     grid: Boolean = false,
     empty: String = "Nothing here yet",
     keep: (Row) -> Boolean = { true },
+    header: (@Composable () -> Unit)? = null,
     item: @Composable (Row) -> Unit,
 ) {
     key(path, query) {
@@ -492,13 +493,14 @@ fun Bench.Feed(
                         rows.filterNot { "$path/${it.id}" == deletedPath }
                     } else rows
                 val groups = visible.chunked(count)
-                val panels = path in listOf("queue", "filaments", "prints", "printers", "collections")
+                val panels = path in listOf("queue", "filaments", "prints", "printers", "collections", "creators", "tags")
                 val spacing = if (grid) 12.dp else if (panels) 10.dp else 0.dp
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(16.dp, 10.dp),
                     verticalArrangement = Arrangement.spacedBy(spacing),
                 ) {
+                    if (header != null && visible.isNotEmpty()) item { header() }
                     items(groups.size, key = { groups[it].first().id }) { index ->
                         val grouped = path.endsWith("/spools")
                         val top = if (index == 0) 16.dp else 0.dp
