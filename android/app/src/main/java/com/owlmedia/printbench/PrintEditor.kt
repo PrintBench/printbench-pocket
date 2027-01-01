@@ -188,33 +188,46 @@ fun Bench.PrintEditor(run: Row? = null, model: Row? = null, template: Row? = nul
     }
     var choosing by remember { mutableStateOf(false) }
     var filament by remember { mutableStateOf<Row?>(null) }
-    if (choosing) {
-        BackHandler { if (filament == null) choosing = false else filament = null }
-        Action("Cancel") {
-            choosing = false
-            filament = null
+    var scanning by remember { mutableStateOf(false) }
+    fun close() {
+        choosing = false
+        scanning = false
+        filament = null
+    }
+    fun use(material: Row, spool: Row) {
+        // It may be scanned when it is already in the list.
+        if (lines.none { it.str("spoolId") == spool.id }) {
+            val grams = if (lines.isEmpty()) get("filamentUsed") else ""
+            replace(
+                lines +
+                    row(
+                        "spoolId" to spool.id,
+                        "grams" to grams,
+                        "label" to "${material.name} · ${spool.spoolName}",
+                    )
+            )
+            for (key in listOf("material", "colorHex")) if (get(key).isBlank())
+                set(key, material.str(key))
         }
+        close()
+    }
+    if (choosing) {
+        BackHandler {
+            if (scanning) scanning = false else if (filament == null) choosing = false else filament = null
+        }
+        Action("Cancel") { close() }
         val material = filament
-        if (material == null) Feed("filaments") { f -> Action(f.name) { filament = f } }
-        else
+        if (scanning) ScanSpool(::use)
+        else if (material == null) {
+            Action("Scan a label") { scanning = true }
+            Feed("filaments") { f -> Action(f.name) { filament = f } }
+        } else
             Feed("filaments/${material.id}/spools") { s ->
                 Action(
                     "${s.spoolName} · ${s.str("remaining")} g",
                     lines.none { it.str("spoolId") == s.id },
                 ) {
-                    val grams = if (lines.isEmpty()) get("filamentUsed") else ""
-                    replace(
-                        lines +
-                            row(
-                                "spoolId" to s.id,
-                                "grams" to grams,
-                                "label" to "${material.name} · ${s.spoolName}",
-                            )
-                    )
-                    for (key in listOf("material", "colorHex")) if (get(key).isBlank())
-                        set(key, material.str(key))
-                    choosing = false
-                    filament = null
+                    use(material, s)
                 }
             }
         return@Screen

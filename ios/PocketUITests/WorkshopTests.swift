@@ -311,10 +311,10 @@ final class WorkshopTests: XCTestCase {
       button.tap()
     }
     func look(_ code: String) {
-      let field = app.textFields["Number under the barcode"]
+      let field = app.textFields["Number or label code"]
       XCTAssertTrue(field.waitForExistence(timeout: 8))
       field.tap()
-      if let old = field.value as? String, old != "Number under the barcode" {
+      if let old = field.value as? String, old != "Number or label code" {
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count))
       }
       field.typeText(code + "\n")
@@ -326,9 +326,9 @@ final class WorkshopTests: XCTestCase {
       add(shot)
     }
 
-    XCTAssertTrue(app.buttons["Scan barcode"].waitForExistence(timeout: 8))
+    XCTAssertTrue(app.buttons["Scan"].waitForExistence(timeout: 8))
     keep("filaments-scan-button")
-    press("Scan barcode")
+    press("Scan")
     // Known from the last roll, whose details are filled in.
     look("5901234123457")
     let more = app.steppers.firstMatch.buttons["Increment"]
@@ -379,6 +379,148 @@ final class WorkshopTests: XCTestCase {
     XCTAssertTrue(app.staticTexts.matching(three).firstMatch.waitForExistence(timeout: 8))
   }
 
+  @MainActor
+  func testScanningALabelPutsItOnARollAndOpensItAfterThat() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-PocketUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launchEnvironment["POCKET_INITIAL_TAB"] = "2"
+    app.launch()
+
+    func reach(_ element: XCUIElement) {
+      XCTAssertTrue(element.waitForExistence(timeout: 8), "No \(element)")
+      for _ in 0..<5 where !element.isHittable { app.swipeUp() }
+    }
+    func press(_ label: String) {
+      reach(app.buttons[label].firstMatch)
+      app.buttons[label].firstMatch.tap()
+    }
+    func look(_ code: String) {
+      let field = app.textFields["Number or label code"]
+      reach(field)
+      field.tap()
+      if let old = field.value as? String, old != "Number or label code" {
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count))
+      }
+      field.typeText(code + "\n")
+    }
+    func shows(_ text: String) {
+      let found = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+      XCTAssertTrue(found.waitForExistence(timeout: 8), "No \(text)")
+    }
+    func keep(_ name: String) {
+      let shot = XCTAttachment(screenshot: app.screenshot())
+      shot.name = name
+      shot.lifetime = .keepAlways
+      add(shot)
+    }
+
+    press("Scan")
+    // Two new rolls, then a label for each. One that is in use is refused.
+    look("5901234123457")
+    let more = app.steppers.firstMatch.buttons["Increment"]
+    reach(more)
+    more.tap()
+    press("Add 2 rolls")
+    press("Put labels on them")
+    shows("2 rolls to go")
+    keep("scan-labelling")
+    look("https://bench.example.org/s/P0CKT2S")
+    shows("already on Marigold")
+    app.alerts.buttons["OK"].tap()
+    look("NEWR010")
+    shows("Last one")
+    look("NEWR02Y")
+    shows("Label NEWR02Y is on")
+
+    // The label first, then the box it belongs to.
+    look("NEWR03W")
+    reach(app.buttons["Scan its box"])
+    keep("scan-new-label")
+    press("Scan its box")
+    shows("Label NEWR03W goes on the next roll")
+    look("198973776067")
+    press("Add 1 roll")
+    shows("Saved to your filaments")
+    XCTAssertFalse(app.buttons["Put a label on it"].exists)
+
+    // A label on a spool there already, which is then a scan away.
+    look("BBBBBBB")
+    press("Put it on a spool I have")
+    let sage = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Sage")).firstMatch
+    reach(sage)
+    sage.tap()
+    let roll = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Sage · 01")).firstMatch
+    reach(roll)
+    roll.tap()
+    app.alerts.buttons["Use this label"].tap()
+    shows("Label BBBBBBB is on Sage · 01")
+    look("BBBBBBB")
+    shows("870 g")
+    let place = app.textFields["New location"]
+    reach(place)
+    place.tap()
+    place.typeText("Shelf B")
+    press("Move here")
+    app.swipeDown()
+    shows("Shelf B")
+    app.navigationBars.buttons.firstMatch.tap()
+
+    // The next roll is offered the same place, and weighed on its spool.
+    look("P0CKT1V")
+    // The switch can be found while its page is still sliding in, when a tap would miss it.
+    XCTAssertTrue(app.textFields["Number or label code"].waitForNonExistence(timeout: 8))
+    let toggle = app.switches["Weight includes the spool"]
+    reach(toggle)
+    toggle.switches.firstMatch.tap()
+    XCTAssertEqual(toggle.value as? String, "1")
+    let reading = app.textFields["Scale reading (g)"]
+    reach(reading)
+    reading.tap()
+    reading.typeText("693")
+    shows("500 g of filament")
+    keep("scan-spool")
+    reach(place)
+    XCTAssertEqual(place.value as? String, "Shelf B")
+    press("Record measurement")
+    app.swipeDown()
+    shows("500 g")
+  }
+
+  @MainActor
+  func testPrintLogCanPickItsSpoolByLabel() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-PocketUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launch()
+
+    func press(_ label: String) {
+      let button = app.buttons[label].firstMatch
+      // A row further down the list doesn't exist until it is scrolled to.
+      for _ in 0..<8 where !button.waitForExistence(timeout: 1) || !button.isHittable {
+        app.swipeUp()
+      }
+      button.tap()
+    }
+    let print = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Helix vase")).firstMatch
+    XCTAssertTrue(print.waitForExistence(timeout: 8))
+    print.tap()
+    XCTAssertTrue(app.navigationBars["Print details"].waitForExistence(timeout: 5))
+    press("Log another print")
+    XCTAssertTrue(app.navigationBars["Log print"].waitForExistence(timeout: 5))
+    press("Add spool")
+    press("Scan a label")
+    let field = app.textFields["Number or label code"]
+    XCTAssertTrue(field.waitForExistence(timeout: 8))
+    field.tap()
+    field.typeText("P0CKT3Q\n")
+    XCTAssertTrue(field.waitForNonExistence(timeout: 8))
+    let used = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS %@", "Sage · 01")).firstMatch
+    XCTAssertTrue(used.waitForExistence(timeout: 8))
+  }
+
+  @MainActor
   func testAddFilamentWithItsSpools() {
     continueAfterFailure = false
     let app = XCUIApplication()

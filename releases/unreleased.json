@@ -1,6 +1,7 @@
 {
   "shared": [
-    "Scan the barcode on a filament box to add new rolls. Pocket fills in the details from your last roll or the catalogue, and remembers barcodes it has not seen before. Needs an updated PrintBench server."
+    "Scan the barcode on a filament box to add new rolls. Pocket fills in the details from your last roll or the catalogue, and remembers barcodes it has not seen before. Needs an updated PrintBench server.",
+    "Scan the label on a spool to open it, weigh it, move it or pick it for a print. Put labels you have printed on new rolls or on spools you already have."
   ],
   "ios": [],
   "android": []

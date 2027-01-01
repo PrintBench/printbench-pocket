@@ -24,8 +24,8 @@ struct CatalogueProduct: Decodable, Identifiable {
 
 struct Catalogue: View {
   @Environment(\.dismiss) private var dismiss
-  var barcode: String?
-  var onSave: (() -> Void)?
+  var scanned: Scanned?
+  var onSave: (([Spool]) -> Void)?
   @State private var query = ""
   @State private var term = ""
   var body: some View {
@@ -36,7 +36,8 @@ struct Catalogue: View {
           ForEach(product.colors) { swatch in
             NavigationLink {
               FilamentEditor(
-                product: product, swatch: swatch, barcode: barcode, onSave: onSave ?? { dismiss() })
+                product: product, swatch: swatch, scanned: scanned,
+                onSave: onSave ?? { _ in dismiss() })
             } label: {
               HStack(spacing: 12) {
                 Circle().fill(Color.filament(swatch.colorHex)).frame(width: 26, height: 26)

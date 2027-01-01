@@ -106,6 +106,7 @@
           "lowStockThreshold": 150.0, "lowStock": weight <= 150, "location": "Dry box \(i+1)", "label": name + " · 01",
         ])
         if i == 0 { spools[0].merge(["barcode": "5901234123457", "purchaseCost": 24.5, "emptyWeight": 193.0]) { $1 } }
+        spools[i]["code"] = ["P0CKT1V", "P0CKT2S", "P0CKT3Q", "P0CKT4N", "P0CKT5K"][i]
         changes["s\(i)"] = [
           ["id": "initial", "amount": weight - 1000, "reason": "Stock check", "at": Self.date(-2)]
         ]
@@ -261,7 +262,12 @@
         try write(
           parts[0], id, parts.last!, method, body,
           collection: parts.count == 4 && parts[2] == "collections")
-        result = method == "POST" && path == "filaments" ? filaments[0] : [:]
+        result =
+          switch (method, path) {
+          case ("POST", "filaments"): filaments[0]
+          case ("POST", _) where path.hasSuffix("/spools"): spools[0]
+          default: [:]
+          }
       }
       return try JSONSerialization.data(withJSONObject: result)
     }
@@ -441,6 +447,17 @@
 
     /// One barcode for each way a scan can go. Any other is unknown until a spool is saved with it.
     private func lookup(_ code: String) -> Row {
+      let label = String(code.split(separator: "/").last ?? "").uppercased()
+      if label.count == 7 {
+        let spool = spools.first { $0["code"] as? String == label }
+        var filament = filaments.first { $0["id"] as? String == spool?["filamentId"] as? String }
+        filament?["remaining"] = 0
+        filament?["spoolCount"] = 1
+        return [
+          "kind": spool == nil ? "unused_label" : "spool", "code": label,
+          "spool": spool ?? NSNull(), "filament": filament ?? NSNull(), "matches": [Row](),
+        ]
+      }
       let barcode = code.count == 13 && code.hasPrefix("0") ? String(code.dropFirst()) : code
       func match(_ id: String, _ name: String, _ hex: String, _ brand: String, _ material: String)
         -> Row
