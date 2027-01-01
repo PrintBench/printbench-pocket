@@ -286,6 +286,7 @@ OTHER NOTES
 • Accounts: Pocket can't create accounts. Accounts are made by the person who runs the PrintBench server, so there's no in-app sign-up or account deletion. Disconnecting removes the token from the device, and the server admin can revoke it at any time.
 • Local network: Pocket asks for local network access because many people run PrintBench at home on their own network. You can decline. The test server is public, so it doesn't need local network access.
 • Model imports: the import option takes a public model page link from MakerWorld or Thingiverse. The PrintBench server does the download, not the phone.
+• Camera: used only to scan the barcode on a filament box. Pictures are read on the phone and are not saved or sent.
 • Privacy: the app sends data only to the server the user enters. We don't collect anything and there are no third-party SDKs.
 ```
 

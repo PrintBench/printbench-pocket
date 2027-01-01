@@ -1,10 +1,11 @@
 import SwiftUI
 
-struct Filament: Identifiable, Decodable {
+struct Filament: Identifiable, Decodable, Hashable {
   let id, name, material: String
   let brand, colorHex: String?
   let remaining: Double
   let spoolCount: Int
+  var archived: Bool?
   var color: Color { .filament(colorHex) }
   var stock: String {
     switch spoolCount {
@@ -14,12 +15,13 @@ struct Filament: Identifiable, Decodable {
     }
   }
 }
-struct Spool: Identifiable, Decodable {
+struct Spool: Identifiable, Decodable, Hashable {
   let id: String
   let location, label, notes: String?
   let nominalWeight, remaining: Double
   let lowStock: Bool
   let purchaseCost, emptyWeight, lowStockThreshold: Double?
+  var catalogSizeUuid: String?
   var name: String { label ?? "Spool · " + String(id.prefix(6)) }
 }
 struct Filaments: View {
@@ -28,6 +30,7 @@ struct Filaments: View {
     var id: String { rawValue }
   }
   @State private var mode: AddMode?
+  @State private var scanning = false
   @State private var pending: Removal?
   @EnvironmentObject var bench: Bench
   var body: some View {
@@ -64,6 +67,11 @@ struct Filaments: View {
       }
     }.confirmRemoval($pending).toolbar {
       if bench.can("filament:write") {
+        Button {
+          scanning = true
+        } label: {
+          Label("Scan barcode", systemImage: "barcode.viewfinder")
+        }
         Menu {
           Button {
             mode = .catalogue
@@ -79,7 +87,7 @@ struct Filaments: View {
           Label("Add filament", systemImage: "plus")
         }
       }
-    }.sheet(item: $mode) { choice in
+    }.sheet(isPresented: $scanning) { ScanRolls() }.sheet(item: $mode) { choice in
       NavigationStack {
         Group {
           switch choice {
@@ -157,11 +165,16 @@ struct FilamentEditor: View {
   let onSave: (() -> Void)?
   @State var nozzle: Int?
   @State var bed: Int?
-  @State private var stock = NewStock()
+  @State private var stock: NewStock
   init(
     item: Filament? = nil, product: CatalogueProduct? = nil, swatch: CatalogueProduct.Swatch? = nil,
-    onSave: (() -> Void)? = nil
+    barcode: String? = nil, onSave: (() -> Void)? = nil
   ) {
+    var stock = NewStock()
+    stock.barcode = barcode
+    // A scanned roll is in your hand, so there is at least one.
+    if barcode != nil { stock.minimum = 1 }
+    _stock = State(initialValue: stock)
     self.swatch = swatch
     self.onSave = onSave
     _nozzle = State(
@@ -215,22 +228,27 @@ struct FilamentEditor: View {
           let data = try await bench.write("filaments", body)
           stock.filamentID = try JSONDecoder().decode(Created.self, from: data).id
         }
-        if let id = stock.filamentID { try await addSpools(to: id) }
+        if stock.filamentID != nil { try await bench.addSpools($stock) }
         if let onSave { onSave() } else { dismiss() }
       }.disabled(
         name.clean.isEmpty || material.clean.isEmpty || (item == nil && !stock.isValid))
     }.pocketTitle(item == nil ? "New filament" : "Edit filament")
   }
-  private func addSpools(to id: String) async throws {
-    while stock.saved < stock.count {
+}
+
+extension Bench {
+  func addSpools(_ stock: Binding<NewStock>) async throws {
+    guard let id = stock.wrappedValue.filamentID else { return }
+    while stock.wrappedValue.saved < stock.wrappedValue.count {
+      let (saved, count) = (stock.wrappedValue.saved, stock.wrappedValue.count)
       do {
-        try await bench.write("filaments/" + id + "/spools", stock.body(stock.saved))
+        try await write("filaments/" + id + "/spools", stock.wrappedValue.body(saved))
       } catch {
         throw Failure(
-          "The filament is saved, but spool \(stock.saved + 1) of \(stock.count) wasn’t added. Save again to add the rest. \(error.localizedDescription)"
+          "The filament is saved, but spool \(saved + 1) of \(count) wasn’t added. Save again to add the rest. \(error.localizedDescription)"
         )
       }
-      stock.saved += 1
+      stock.wrappedValue.saved += 1
     }
   }
 }
@@ -242,31 +260,50 @@ struct NewStock {
   static let weights = 0.0...100_000
   var filamentID: String?
   var saved = 0
+  var minimum = 0
   var count = 1
   var full: Double? = 1000
   /// Grams left on each spool. Nil means full.
   var remaining = [Double?](repeating: nil, count: limit)
+  var tare: Double?
+  var cost: Double?
   var place = ""
+  /// From a scan. Nothing asks for these, and the server keeps them with each spool.
+  var barcode: String?
+  var sizeID: String?
+  var low: Double?
   static func valid(full: Double?, remaining: Double?) -> Bool {
     guard let full, full > 0, weights.contains(full) else { return false }
     return remaining.map(weights.contains) ?? true
   }
   var isValid: Bool {
     (saved..<max(saved, count)).allSatisfy { Self.valid(full: full, remaining: remaining[$0]) }
+      && tare.map(Self.weights.contains) ?? true && cost.map { (0...1_000_000).contains($0) } ?? true
   }
   func body(_ index: Int) -> [String: Any] {
     var body: [String: Any] = ["location": place.nullable]
     body["nominalWeight"] = full
     body["remaining"] = remaining[index] ?? full
+    body["emptyWeight"] = tare
+    body["purchaseCost"] = cost
+    body["lowStockThreshold"] = low
+    body["catalogSizeUuid"] = sizeID
+    body["barcode"] = barcode
     return body
   }
 }
 
-private struct StockFields: View {
+struct StockFields: View {
   @Binding var stock: NewStock
+  private func optional(_ label: String, _ value: Binding<Double?>) -> some View {
+    LabeledContent(label) {
+      TextField("Optional", value: value, format: .number)
+        .multilineTextAlignment(.trailing).keyboardType(.decimalPad).accessibilityLabel(label)
+    }
+  }
   var body: some View {
     Section {
-      Stepper("Spools · \(stock.count)", value: $stock.count, in: stock.saved...NewStock.limit)
+      Stepper("Spools · \(stock.count)", value: $stock.count, in: max(stock.saved, stock.minimum)...NewStock.limit)
       if stock.count > 0 {
         LabeledContent("Full spool (g)") {
           TextField("Required", value: $stock.full, format: .number)
@@ -280,7 +317,12 @@ private struct StockFields: View {
             .multilineTextAlignment(.trailing).keyboardType(.decimalPad)
           }.disabled(index < stock.saved)
         }
-        TextField("Location", text: $stock.place)
+        optional("Empty spool (g)", $stock.tare)
+        optional("Cost of each", $stock.cost)
+        LabeledContent("Location") {
+          TextField("Optional", text: $stock.place).multilineTextAlignment(.trailing)
+            .accessibilityLabel("Location")
+        }
       }
     } header: {
       Text("Stock")

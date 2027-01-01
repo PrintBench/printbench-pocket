@@ -1,5 +1,7 @@
 {
-  "shared": [],
+  "shared": [
+    "Scan the barcode on a filament box to add new rolls. Pocket fills in the details from your last roll or the catalogue, and remembers barcodes it has not seen before. Needs an updated PrintBench server."
+  ],
   "ios": [],
   "android": []
 }

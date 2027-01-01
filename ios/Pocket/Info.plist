@@ -11,6 +11,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan the barcode on a roll to add it to your filaments. Pictures are not kept.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Use Face ID to unlock PrintBench Pocket and change App lock.</string>
 	<key>NSLocalNetworkUsageDescription</key>

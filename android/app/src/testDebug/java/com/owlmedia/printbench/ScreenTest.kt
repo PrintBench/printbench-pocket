@@ -236,7 +236,7 @@ class ScreenTest {
         val name = hasSetTextAction() and hasText("Name")
         val material = hasSetTextAction() and hasText("Material (PLA, PETG…)")
         tap("Filaments")
-        tap("Add filament")
+        ui.onNodeWithContentDescription("Add filament").performClick()
         tap("Enter manually")
         ui.onNode(name).performTextInput("Test filament")
         ui.onNode(material).performTextInput("PLA")
@@ -261,7 +261,7 @@ class ScreenTest {
     fun filamentCanBeAddedWithItsSpools() {
         fun field(label: String) = ui.onNode(hasSetTextAction() and hasText(label))
         tap("Filaments")
-        tap("Add filament")
+        ui.onNodeWithContentDescription("Add filament").performClick()
         tap("From catalogue")
         tap("Galaxy Black")
         ui.onNodeWithContentDescription("More spools").performScrollTo().performClick()
@@ -283,10 +283,65 @@ class ScreenTest {
     }
 
     @Test
+    fun scanningABarcodeAddsRollsAndRemembersNewOnes() {
+        fun field(label: String) = ui.onNode(hasSetTextAction() and hasText(label))
+        fun press(text: String) = ui.onNodeWithText(text).performScrollTo().performClick()
+        fun look(code: String) {
+            field("Number under the barcode").performScrollTo().performTextReplacement(code)
+            press("Look up")
+        }
+        tap("Filaments")
+        screenshot("filaments-scan-button")
+        ui.onNodeWithContentDescription("Scan barcode").performClick()
+        // Known from the last roll, whose details are filled in.
+        look("5901234123457")
+        ui.onNodeWithText("Lagoon").assertIsDisplayed()
+        field("Cost of each (optional)").assertTextContains("24.5")
+        field("Location").assertTextContains("Dry box 1")
+        ui.onNodeWithContentDescription("More spools").performScrollTo().performClick()
+        screenshot("scan-add-rolls")
+        press("Add 2 rolls")
+        ui.onNodeWithText("Saved to your filaments").assertIsDisplayed()
+        // Known from the catalogue, by the 13-digit form a camera reads.
+        look("0198973776067")
+        ui.onNodeWithText("From the catalogue. It will be added to your filaments.").assertExists()
+        press("Add 1 roll")
+        // The same barcode on two colours.
+        look("4006381333931")
+        tap("Polymaker Orange")
+        press("Add 1 roll")
+        // Known to nobody, until it is saved once.
+        look("96385074")
+        screenshot("scan-unknown")
+        press("Choose a filament I have")
+        tap("Sage")
+        press("Add 1 roll")
+        look("96385074")
+        ui.onNodeWithText("Sage").assertIsDisplayed()
+        back()
+        ui.onNodeWithText("Scan again").assertIsDisplayed()
+        look("12345670")
+        press("Enter it manually")
+        field("Name").performTextInput("Mystery")
+        field("Material (PLA, PETG…)").performTextInput("PLA")
+        press("Save filament")
+        ui.onNodeWithText("Saved to your filaments").assertIsDisplayed()
+        look("12345670")
+        ui.onNodeWithText("Mystery").assertIsDisplayed()
+        back()
+        back()
+        ui.onNodeWithText("PLA · 1 spool").assertExists()
+        ui.onNodeWithText("Polymaker Orange").assertExists()
+        ui.onNodeWithText("Prusament · PLA · 1 spool").assertExists()
+        ui.onNode(hasScrollAction()).performScrollToNode(hasText("Lagoon"))
+        ui.onNodeWithText("Prusament · PLA · 3 spools").assertExists()
+    }
+
+    @Test
     fun filamentWithoutSpoolsSaysSoInsteadOfZeroGrams() {
         fun field(label: String) = ui.onNode(hasSetTextAction() and hasText(label))
         tap("Filaments")
-        tap("Add filament")
+        ui.onNodeWithContentDescription("Add filament").performClick()
         tap("Enter manually")
         field("Name").performTextInput("Unopened")
         field("Material (PLA, PETG…)").performTextInput("PLA")

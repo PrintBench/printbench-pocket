@@ -27,7 +27,7 @@ no external package dependencies.
 | `ios/Pocket/API.swift` | API requests, data types and connection handling |
 | `ios/Pocket/Components.swift`, `ios/Pocket/Assets.xcassets` | Shared visual language and artwork |
 | `ios/Pocket/Models.swift`, `ios/Pocket/ModelActions.swift` | Browsing, model details, imports and file operations |
-| `ios/Pocket/Filaments.swift`, `ios/Pocket/Catalogue.swift` | Stock, spools and catalogue selection |
+| `ios/Pocket/Filaments.swift`, `ios/Pocket/Catalogue.swift`, `ios/Pocket/Scan.swift` | Stock, spools, catalogue selection and adding rolls by barcode |
 | `ios/Pocket/Queue.swift`, `ios/Pocket/Prints.swift`, `ios/Pocket/Printers.swift` | Requests, print history and printer actions |
 | `ios/Pocket/Maintenance.swift` | What each printer is due, how to do it and recording it |
 | `ios/Pocket/Tracking.swift`, `ios/Shared/PrintActivity.swift`, `ios/Live/Live.swift` | Activity lifecycle, shared state, Lock Screen and Dynamic Island |

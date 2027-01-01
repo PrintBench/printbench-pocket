@@ -166,7 +166,7 @@ class AccessTest {
         }
         fun field(label: String) = ui.onNode(hasSetTextAction() and hasText(label))
         ui.onNodeWithText("Filaments").performClick()
-        ui.onNodeWithText("Add filament").performClick()
+        ui.onNodeWithContentDescription("Add filament").performClick()
         ui.onNodeWithText("Enter manually").performClick()
         field("Name").performTextInput("Test filament")
         field("Material (PLA, PETG…)").performTextInput("PLA")
