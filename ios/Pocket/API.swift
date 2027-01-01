@@ -155,6 +155,11 @@ struct API {
           "This server doesn’t have the model move API. Update PrintBench or move the model on desktop."
         )
       }
+      if [404, 405].contains(http.statusCode) && path == "filament-lookup" {
+        throw Failure(
+          "This server can’t look up barcodes yet. Update PrintBench, or add the filament by hand.",
+          status: http.statusCode)
+      }
       if http.statusCode == 401 {
         throw Failure("Token rejected. Reconnect with a valid API token.")
       }

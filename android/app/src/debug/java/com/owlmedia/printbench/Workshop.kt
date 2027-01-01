@@ -309,6 +309,8 @@ class Workshop(private val context: Context) : Api {
                     "location" to "Dry box ${i+1}",
                     "label" to "$name · 01",
                 )
+            if (i == 0)
+                spools.last().put("barcode", "5901234123457").put("purchaseCost", 24.5).put("emptyWeight", 193)
             changes["s$i"] =
                 mutableListOf(
                     row(
@@ -462,6 +464,7 @@ class Workshop(private val context: Context) : Api {
                                 }
                         if (id.isEmpty()) page(rows) else one(rows)
                     }
+                    "filament-lookup" -> lookup(query["code"].orEmpty())
                     "filament-catalog" ->
                         page(
                             catalogue.filter { product ->
@@ -504,6 +507,38 @@ class Workshop(private val context: Context) : Api {
                 }
             else mutate(area, id, route, method, body ?: Row())
         return Row(result.toString())
+    }
+
+    /** One barcode for each way a scan can go. Any other is unknown until a spool is saved with it. */
+    private fun lookup(code: String): Row {
+        val barcode = if (code.length == 13) code.removePrefix("0") else code
+        fun match(id: String, name: String, hex: String, brand: String, material: String) =
+            row(
+                "filamentId" to filaments.find { it.str("catalogVariantUuid") == id }?.id,
+                "catalogVariantUuid" to id, "catalogSizeUuid" to "$id-1000",
+                "name" to "$brand $name", "brand" to brand, "material" to material,
+                "colorName" to name, "colorHex" to hex, "diameterMm" to 1.75, "nozzleTempC" to 215,
+                "bedTempC" to 60, "nominalWeight" to 1000, "emptyWeight" to 193, "discontinued" to false,
+            )
+        val matches =
+            when (barcode) {
+                "198973776067" -> listOf(match("black", "Galaxy Black", "#323340", "Prusament", "PLA"))
+                "4006381333931" ->
+                    listOf(
+                        match("blue", "Ocean Blue", "#17749E", "Polymaker", "PETG"),
+                        match("orange", "Orange", "#F36F21", "Polymaker", "PETG"),
+                    )
+                else -> emptyList()
+            }
+        // New rows go in front, so the first is the newest.
+        val spool = spools.find { it.str("barcode") == barcode }
+        return row(
+            "kind" to if (spool == null && matches.isEmpty()) "unknown" else "product",
+            "barcode" to barcode,
+            "spool" to spool,
+            "filament" to filaments.find { it.id == spool.str("filamentId") },
+            "matches" to JSONArray(matches),
+        )
     }
 
     private fun record(id: String, grams: Double, reason: String) {

@@ -32,7 +32,7 @@ Pocket connects to your self-hosted [PrintBench](https://github.com/PrintBench/p
 - **Browse your model library.** Search models, creators, collections and tags in one box, browse creators, tags and collections, look through model files and save favourites.
 - **Organise and import models.** Update names and notes, manage collection membership or import links from MakerWorld and Thingiverse into a writable library.
 - **Manage the print queue.** Create and update requests, link them to models, assign them to a printer and see what is overdue.
-- **Keep track of filament.** Add filaments manually or from the catalogue, edit spool labels, locations and notes, record measurements and inspect stock changes.
+- **Keep track of filament.** Scan the barcode on a box to add new rolls, or add filaments manually or from the catalogue, edit spool labels, locations and notes, record measurements and inspect stock changes.
 - **Log your prints.** Record photos, notes, ratings, settings and filament use for each print.
 - **Check printers and send files.** See every printer you own with its make and model, view the status of the connected ones and send them compatible files with the required permissions.
 - **Keep up with maintenance.** See how many tasks are due, read the steps, tools and supplies for each, and record them as done.
@@ -81,7 +81,7 @@ App lock is off by default and stays on across disconnects. If you remove the de
 | Import / upload | `model:upload`, `library:read`    | Import a model page or upload a file into a writable library                                                                           |
 | Delete        | `model:delete`                    | Remove a model from the library and keep its files                                                                    |
 | Queue         | `queue:read`, `queue:write`       | View, add, edit and delete requests, change status or printer                                                             |
-| Filaments     | `filament:read`, `filament:write` | Add manually or from the catalogue, edit or archive, edit spools and inspect stock changes                          |
+| Filaments     | `filament:read`, `filament:write` | Scan a barcode, add manually or from the catalogue, edit or archive, edit spools and inspect stock changes           |
 | Prints        | `print:read`, `print:write`       | View totals, filter history, log a print from a model, edit details and attach photos           |
 | Printers      | `printer:read`, `printer:send`    | List printers, check status and send compatible files from a model                                                    |
 | Maintenance   | `printer:read`, `print:write`     | See what upkeep each printer is due and how to do it, record a task as done, undo a record                            |
@@ -158,6 +158,11 @@ Open a saved record in **Prints → Print photos** to see pictures attached to t
 - Long-press a model card or open the model to queue it, manage its collections, move it or delete it. In **Manage collections**, tap a plus to add the model or a tick to confirm removal from that collection alone. Deletion requires confirmation and keeps the files on disk. Subsequent scans skip that model.
 - Moving requires a server that supports `POST /api/v1/models/{publicId}/move` and a running worker. Both libraries must be writable. Leave the path blank to preserve the existing folder. Older servers also omit creator and collection names from list responses. Open the model for full details.
 - Tap **Add filament** in Filaments and choose **Enter manually** or **From catalogue**. Search the bundled data on your server by brand, product, material or colour. Select a colour and review the suggested fields before saving. Under **Stock**, set how many spools you have and how much is left on each, or choose 0 to add spools later. Open the saved filament’s **…** menu to edit its details.
+- To add new rolls, tap **Scan barcode** in Filaments and point the camera at the barcode on the box, or type the number under it. Check the details, set how many rolls you have and save. Then choose **Scan the next roll**.
+  - If you have added that product before, Pocket copies the weights, cost and location from your last roll. Otherwise it uses your server’s catalogue.
+  - Some brands print one barcode on several colours. Pocket asks which one you have.
+  - Many products have no barcode in the catalogue. Choose the filament or enter it once, and your server recognises the barcode next time.
+  - Scanning needs a server that supports `GET /api/v1/filament-lookup`. Pocket tells you if yours needs updating. Pictures are read on your phone and are not saved or sent.
 
 ### Maintenance
 

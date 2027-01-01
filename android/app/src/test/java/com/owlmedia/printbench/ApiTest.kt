@@ -144,6 +144,18 @@ class ApiTest {
     }
 
     @Test
+    fun barcodesOnAnOlderServerAskForAnUpdate() {
+        MockWebServer().use { server ->
+            val api = Remote(server.url("/").toString(), "sample")
+            server.enqueue(MockResponse().setResponseCode(404))
+            val failure =
+                runCatching { runBlocking { api.call("filament-lookup", mapOf("code" to "1")) } }
+            assertTrue(failure.exceptionOrNull()!!.message!!.contains("Update PrintBench"))
+            assertEquals("/api/v1/filament-lookup?code=1", server.takeRequest().path)
+        }
+    }
+
+    @Test
     fun bearerIsNeverRedirectedAndWritesHaveUniqueKeys() {
         MockWebServer().use { server ->
             val secret = UUID.randomUUID().toString()

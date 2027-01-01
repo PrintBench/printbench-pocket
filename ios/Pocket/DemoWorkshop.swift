@@ -105,6 +105,7 @@
           "id": "s\(i)", "filamentId": "f\(i)", "nominalWeight": 1000, "remaining": Double(weight),
           "lowStockThreshold": 150.0, "lowStock": weight <= 150, "location": "Dry box \(i+1)", "label": name + " · 01",
         ])
+        if i == 0 { spools[0].merge(["barcode": "5901234123457", "purchaseCost": 24.5, "emptyWeight": 193.0]) { $1 } }
         changes["s\(i)"] = [
           ["id": "initial", "amount": weight - 1000, "reason": "Stock check", "at": Self.date(-2)]
         ]
@@ -403,6 +404,7 @@
             (statuses?.contains(row["status"] as? String ?? "") ?? true)
               && (query["due"].map { $0 == due(row) } ?? true)
           }.map(linked))
+      case "filament-lookup": return lookup(query["code"] ?? "")
       case "filaments":
         let active = spools.filter { $0["archived"] as? Bool != true }
         if route == "spools" { return list(active.filter { $0["filamentId"] as? String == id }) }
@@ -437,6 +439,40 @@
       throw Failure("This screen is unavailable in the demo.")
     }
 
+    /// One barcode for each way a scan can go. Any other is unknown until a spool is saved with it.
+    private func lookup(_ code: String) -> Row {
+      let barcode = code.count == 13 && code.hasPrefix("0") ? String(code.dropFirst()) : code
+      func match(_ id: String, _ name: String, _ hex: String, _ brand: String, _ material: String)
+        -> Row
+      {
+        [
+          "filamentId": filaments.first { $0["catalogVariantUuid"] as? String == id }?["id"] ?? NSNull(),
+          "catalogVariantUuid": id, "catalogSizeUuid": id + "-1000", "name": brand + " " + name,
+          "brand": brand, "material": material, "colorName": name, "colorHex": hex,
+          "diameterMm": 1.75, "nozzleTempC": 215, "bedTempC": 60, "nominalWeight": 1000,
+          "emptyWeight": 193, "discontinued": false,
+        ]
+      }
+      let matches: [Row] =
+        switch barcode {
+        case "198973776067": [match("black", "Galaxy Black", "#323340", "Prusament", "PLA")]
+        case "4006381333931":
+          [
+            match("blue", "Ocean Blue", "#17749E", "Polymaker", "PETG"),
+            match("orange", "Orange", "#F36F21", "Polymaker", "PETG"),
+          ]
+        default: []
+        }
+      // New rows go in front, so the first is the newest.
+      let spool = spools.first { $0["barcode"] as? String == barcode }
+      var filament = filaments.first { $0["id"] as? String == spool?["filamentId"] as? String }
+      filament?["remaining"] = 0
+      filament?["spoolCount"] = 1
+      return [
+        "kind": spool == nil && matches.isEmpty ? "unknown" : "product", "barcode": barcode,
+        "spool": spool ?? NSNull(), "filament": filament ?? NSNull(), "matches": matches,
+      ]
+    }
     private func due(_ request: Row) -> String? {
       guard !RequestItem.closed.contains(request["status"] as? String ?? ""),
         let date = (request["dueAt"] as? String).flatMap(Date.init(timestamp:))

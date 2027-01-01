@@ -11,6 +11,7 @@
 		0DAD20B82D67A1CEE69811C5 /* WorkshopTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C99D7C2295A5F67DD1D2DA88 /* WorkshopTests.swift */; };
 		11E0BA7938DD4076385DE478 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D3A7274E18B43531F22B2866 /* Foundation.framework */; };
 		1C16B1D4F60CF0C9CE24F03B /* Filaments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1345932506DF0E18E10F8990 /* Filaments.swift */; };
+		5CA11B0000000000000000A1 /* Scan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA11B0000000000000000A2 /* Scan.swift */; };
 		214CF4A654C1B7C9306E10F3 /* PocketShare.appex in Embed Extensions */ = {isa = PBXBuildFile; fileRef = 04AF809BA5751E2767C2AD34 /* PocketShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2B48CACEE1B7AB91168CC567 /* Live.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4520AE4D7AC3BA153B89A0FA /* Live.swift */; };
 		3C5E0A71D94B4F6286A1B7C2 /* Maintenance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D21F4B63A7C49E5B0D3E6A9 /* Maintenance.swift */; };
@@ -83,6 +84,7 @@
 		04AF809BA5751E2767C2AD34 /* PocketShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PocketShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		079EEB453377C291647516A4 /* Queue.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Queue.swift; sourceTree = "<group>"; };
 		1345932506DF0E18E10F8990 /* Filaments.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Filaments.swift; sourceTree = "<group>"; };
+		5CA11B0000000000000000A2 /* Scan.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Scan.swift; sourceTree = "<group>"; };
 		392A6BB6622A12729FC3BE60 /* PrintActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PrintActivity.swift; sourceTree = "<group>"; };
 		3E3F67057935CD5988BB9470 /* Device.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Device.swift; sourceTree = "<group>"; };
 		4395E45D111422168C5339C0 /* DemoWorkshop.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DemoWorkshop.swift; sourceTree = "<group>"; };
@@ -172,6 +174,7 @@
 				663012A110287DA49AD97AF6 /* Assets.xcassets */,
 				90555F558D13B621E5AF3BB2 /* Components.swift */,
 				1345932506DF0E18E10F8990 /* Filaments.swift */,
+				5CA11B0000000000000000A2 /* Scan.swift */,
 				D9B099BB33360D75B03AAE4A /* Info.plist */,
 				F7C7162D19DF88C9004F2CDA /* Models.swift */,
 				8D21F4B63A7C49E5B0D3E6A9 /* Maintenance.swift */,
@@ -409,6 +412,7 @@
 				B673F40D7F254CD3879182AC /* AppLock.swift in Sources */,
 				F4C8B78376C4FEFDD8263409 /* Components.swift in Sources */,
 				1C16B1D4F60CF0C9CE24F03B /* Filaments.swift in Sources */,
+				5CA11B0000000000000000A1 /* Scan.swift in Sources */,
 				CB5AD6CC9C59E78F4DA026EC /* Models.swift in Sources */,
 				3C5E0A71D94B4F6286A1B7C2 /* Maintenance.swift in Sources */,
 				F78AAA09C87210153C4801A4 /* Printers.swift in Sources */,

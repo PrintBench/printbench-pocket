@@ -170,6 +170,8 @@ class Remote(override val server: String, private val token: String) : Api {
                         when {
                             response.code == 401 ->
                                 "Token rejected. Reconnect with a valid API token."
+                            response.code in listOf(404, 405) && path == "filament-lookup" ->
+                                "This server can’t look up barcodes yet. Update PrintBench, or add the filament by hand."
                             response.code in listOf(404, 405) && path.endsWith("/photos") ->
                                 "Print photos are unavailable. Update PrintBench or check that this print still exists."
                             response.code in listOf(404, 405) && path.endsWith("/move") ->

@@ -297,6 +297,88 @@ final class WorkshopTests: XCTestCase {
   }
 
   @MainActor
+  func testScanningABarcodeAddsRollsAndRemembersNewOnes() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-PocketUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launchEnvironment["POCKET_INITIAL_TAB"] = "2"
+    app.launch()
+
+    func press(_ label: String) {
+      let button = app.buttons[label]
+      XCTAssertTrue(button.waitForExistence(timeout: 8), "No \(label)")
+      for _ in 0..<5 where !button.isHittable { app.swipeUp() }
+      button.tap()
+    }
+    func look(_ code: String) {
+      let field = app.textFields["Number under the barcode"]
+      XCTAssertTrue(field.waitForExistence(timeout: 8))
+      field.tap()
+      if let old = field.value as? String, old != "Number under the barcode" {
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count))
+      }
+      field.typeText(code + "\n")
+    }
+    func keep(_ name: String) {
+      let shot = XCTAttachment(screenshot: app.screenshot())
+      shot.name = name
+      shot.lifetime = .keepAlways
+      add(shot)
+    }
+
+    XCTAssertTrue(app.buttons["Scan barcode"].waitForExistence(timeout: 8))
+    keep("filaments-scan-button")
+    press("Scan barcode")
+    // Known from the last roll, whose details are filled in.
+    look("5901234123457")
+    let more = app.steppers.firstMatch.buttons["Increment"]
+    XCTAssertTrue(more.waitForExistence(timeout: 8))
+    more.tap()
+    keep("scan-add-rolls")
+    press("Add 2 rolls")
+    XCTAssertTrue(app.buttons["Scan the next roll"].waitForExistence(timeout: 8))
+    keep("scan-saved")
+    // Known from the catalogue, by the 13-digit form a camera reads.
+    look("0198973776067")
+    press("Add 1 roll")
+    // The same barcode on two colours.
+    look("4006381333931")
+    let orange = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Orange"))
+      .firstMatch
+    XCTAssertTrue(orange.waitForExistence(timeout: 8))
+    orange.tap()
+    press("Add 1 roll")
+    // Known to nobody, until it is saved once.
+    look("96385074")
+    XCTAssertTrue(app.buttons["Choose a filament I have"].waitForExistence(timeout: 8))
+    keep("scan-unknown")
+    press("Choose a filament I have")
+    let sage = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Sage")).firstMatch
+    XCTAssertTrue(sage.waitForExistence(timeout: 8))
+    sage.tap()
+    press("Add 1 roll")
+    look("96385074")
+    XCTAssertTrue(app.buttons["Add 1 roll"].waitForExistence(timeout: 8))
+    app.navigationBars.buttons.firstMatch.tap()
+    // The form is shared with Add filament, and the barcode goes with it.
+    look("12345670")
+    press("Enter it manually")
+    app.textFields["Name"].tap()
+    app.textFields["Name"].typeText("Mystery")
+    let material = app.textFields.matching(
+      NSPredicate(format: "placeholderValue BEGINSWITH %@", "Material")).firstMatch
+    material.tap()
+    material.typeText("PLA")
+    press("Save filament")
+    look("12345670")
+    XCTAssertTrue(app.buttons["Add 1 roll"].waitForExistence(timeout: 8))
+    app.navigationBars.buttons.firstMatch.tap()
+    press("Close")
+    let three = NSPredicate(format: "label CONTAINS %@", "3 spools")
+    for _ in 0..<5 where !app.staticTexts.matching(three).firstMatch.exists { app.swipeUp() }
+    XCTAssertTrue(app.staticTexts.matching(three).firstMatch.waitForExistence(timeout: 8))
+  }
+
   func testAddFilamentWithItsSpools() {
     continueAfterFailure = false
     let app = XCUIApplication()

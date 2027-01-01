@@ -7,24 +7,25 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import kotlin.math.roundToInt
 import kotlinx.coroutines.*
 
 val Row.spoolName
     get() = str("label", "Spool · " + id.take(6))
-private val Row.tint
+internal val Row.tint
     get() =
         runCatching { Color(android.graphics.Color.parseColor(str("colorHex"))) }
             .getOrDefault(Color(0xff007b94))
 
-private fun Row.grams(key: String = "remaining") = str(key, "0").removeSuffix(".0") + " g"
+internal fun Row.grams(key: String = "remaining") = str(key, "0").removeSuffix(".0") + " g"
 
 private val Row.productName
     get(): String {
@@ -45,17 +46,19 @@ fun Bench.Filaments() {
     var menu by remember { mutableStateOf(false) }
     Screen(actions = {
         if (edit) {
+            Glyph(Icons.Outlined.QrCodeScanner, "Scan barcode") { scanRolls() }
             Box {
                 if (LocalDensity.current.fontScale > 1.1f) {
                     Glyph(Icons.Outlined.Add, "Add filament") { menu = true }
                 } else {
                     TextButton(
                         onClick = { menu = true },
+                        Modifier.semantics { contentDescription = "Add filament" },
                         contentPadding = PaddingValues(horizontal = 8.dp),
                     ) {
                         Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Add filament", fontSize = 13.sp)
+                        Text("Add", fontSize = 13.sp)
                     }
                 }
                 DropdownMenu(menu, { menu = false }) {
@@ -191,6 +194,112 @@ private fun spoolData(full: String, left: String, location: String) =
         "remaining" to left.ifBlank { full }.toDouble(),
     )
 
+private fun String.number() = trim().replace(',', '.').toDoubleOrNull()
+
+/**
+ * The rolls being added with a filament. The API saves the filament and each spool separately, so
+ * this remembers what succeeded and a retry never adds anything twice.
+ */
+internal class Stock(
+    val minimum: Int = 0,
+    /** From a scan. Nothing asks for these, and the server keeps them with each spool. */
+    val barcode: String = "",
+    val size: String = "",
+    val low: String = "",
+) {
+    var created by mutableStateOf("")
+    var saved by mutableIntStateOf(0)
+    var count by mutableIntStateOf(1)
+    var full by mutableStateOf("1000")
+    var tare by mutableStateOf("")
+    var cost by mutableStateOf("")
+    var location by mutableStateOf("")
+    val left = mutableStateListOf(*Array(SPOOL_LIMIT) { "" })
+
+    val valid
+        get() =
+            (saved until count).all { validStock(full, left[it]) } &&
+                (tare.isBlank() || tare.number()?.let { it in 0.0..100_000.0 } == true) &&
+                (cost.isBlank() || cost.number()?.let { it in 0.0..1_000_000.0 } == true)
+
+    /** Null values are left out, so a server too old to know a field is never sent it. */
+    fun data(index: Int): Row =
+        spoolData(full, left[index], location)
+            .put("emptyWeight", tare.number())
+            .put("purchaseCost", cost.number())
+            .put("lowStockThreshold", low.toDoubleOrNull())
+            .put("catalogSizeUuid", size.optional())
+            .put("barcode", barcode.optional())
+
+    companion object {
+        val Saver =
+            listSaver<Stock, String>(
+                save = {
+                    listOf(it.minimum.toString(), it.barcode, it.size, it.low, it.created,
+                        it.saved.toString(), it.count.toString(), it.full, it.tare, it.cost,
+                        it.location) + it.left
+                },
+                restore = { old ->
+                    Stock(old[0].toInt(), old[1], old[2], old[3]).apply {
+                        created = old[4]
+                        saved = old[5].toInt()
+                        count = old[6].toInt()
+                        full = old[7]
+                        tare = old[8]
+                        cost = old[9]
+                        location = old[10]
+                        old.drop(11).forEachIndexed { i, value -> left[i] = value }
+                    }
+                },
+            )
+    }
+}
+
+internal suspend fun Bench.addSpools(stock: Stock) {
+    while (stock.saved < stock.count) {
+        try {
+            write("filaments/${stock.created}/spools", stock.data(stock.saved))
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            error(
+                "The filament is saved, but spool ${stock.saved + 1} of ${stock.count} wasn’t added. Save again to add the rest. ${e.message.orEmpty()}"
+            )
+        }
+        stock.saved++
+    }
+}
+
+@Composable
+internal fun StockFields(stock: Stock) =
+    Section("Stock") {
+        Bar {
+            Text("Spools · ${stock.count}", Modifier.weight(1f))
+            IconButton({ stock.count-- }, enabled = stock.count > maxOf(stock.saved, stock.minimum)) {
+                Icon(Icons.Outlined.Remove, "Fewer spools")
+            }
+            IconButton({ stock.count++ }, enabled = stock.count < SPOOL_LIMIT) {
+                Icon(Icons.Outlined.Add, "More spools")
+            }
+        }
+        if (stock.count > 0) {
+            Field("Full spool weight in grams", stock.full, number = true) { stock.full = it }
+            repeat(stock.count) { i ->
+                Field(
+                    "Grams left on spool ${i + 1}",
+                    stock.left[i],
+                    enabled = i >= stock.saved,
+                    number = true,
+                ) {
+                    stock.left[i] = it
+                }
+            }
+            Caption("Leave the amount left blank for a full spool.")
+            Field("Empty spool in grams (optional)", stock.tare, number = true) { stock.tare = it }
+            Field("Cost of each (optional)", stock.cost, number = true) { stock.cost = it }
+            Field("Location", stock.location) { stock.location = it }
+        }
+    }
+
 @Composable
 private fun Bench.NewSpool(path: String) = Screen {
     var label by state()
@@ -316,7 +425,7 @@ fun Bench.Spool(s: Row) = Screen {
 }
 
 @Composable
-private fun Bench.Catalogue() = Screen {
+internal fun Bench.Catalogue(barcode: String? = null, done: (() -> Unit)? = null) = Screen {
     var query by state()
     val term = searchTerm(query, "Brand, material or colour") { query = it }
     Feed("filament-catalog", if (term.isBlank()) emptyMap() else mapOf("q" to term)) { product ->
@@ -327,7 +436,7 @@ private fun Bench.Catalogue() = Screen {
                     wide
                         .clickable {
                             open("New filament") {
-                                FilamentEditor(product = product, swatch = swatch)
+                                FilamentEditor(null, product, swatch, barcode, done)
                             }
                         }
                         .padding(vertical = 8.dp),
@@ -353,7 +462,13 @@ private fun Bench.Catalogue() = Screen {
 }
 
 @Composable
-fun Bench.FilamentEditor(f: Row? = null, product: Row? = null, swatch: Row? = null) =
+fun Bench.FilamentEditor(
+    f: Row? = null,
+    product: Row? = null,
+    swatch: Row? = null,
+    barcode: String? = null,
+    done: (() -> Unit)? = null,
+) =
     Screen {
         var name by
             state(
@@ -367,14 +482,11 @@ fun Bench.FilamentEditor(f: Row? = null, product: Row? = null, swatch: Row? = nu
         var hex by state(f.str("colorHex", swatch.str("colorHex")))
         var nozzle by state(product?.suggestion("Print").orEmpty())
         var bed by state(product?.suggestion("Bed").orEmpty())
-        var count by rememberSaveable { mutableIntStateOf(if (f == null) 1 else 0) }
-        var full by state("1000")
-        var left by rememberSaveable { mutableStateOf(List(SPOOL_LIMIT) { "" }) }
-        var location by state()
-        // The API saves the filament and each spool separately. Remember what
-        // succeeded so that a retry never adds anything twice.
-        var created by state()
-        var saved by rememberSaveable { mutableIntStateOf(0) }
+        val stock =
+            rememberSaveable(saver = Stock.Saver) {
+                // A scanned roll is in your hand, so there is at least one.
+                Stock(if (barcode == null) 0 else 1, barcode.orEmpty())
+            }
         Form {
             Section("Filament") {
                 Field("Name", name) { name = it }
@@ -388,39 +500,13 @@ fun Bench.FilamentEditor(f: Row? = null, product: Row? = null, swatch: Row? = nu
                     Field("Nozzle (°C)", nozzle, number = true) { nozzle = it }
                     Field("Bed (°C)", bed, number = true) { bed = it }
                 }
-            if (f == null)
-                Section("Stock") {
-                    Bar {
-                        Text("Spools · $count", Modifier.weight(1f))
-                        IconButton({ count-- }, enabled = count > saved) {
-                            Icon(Icons.Outlined.Remove, "Fewer spools")
-                        }
-                        IconButton({ count++ }, enabled = count < SPOOL_LIMIT) {
-                            Icon(Icons.Outlined.Add, "More spools")
-                        }
-                    }
-                    if (count > 0) {
-                        Field("Full spool weight in grams", full, number = true) { full = it }
-                        repeat(count) { i ->
-                            Field(
-                                "Grams left on spool ${i + 1}",
-                                left[i],
-                                enabled = i >= saved,
-                                number = true,
-                            ) { value ->
-                                left = left.mapIndexed { at, old -> if (at == i) value else old }
-                            }
-                        }
-                        Caption("Leave the amount left blank for a full spool.")
-                        Field("Location", location) { location = it }
-                    }
-                }
+            if (f == null) StockFields(stock)
             Action(
                 "Save filament",
                 name.isNotBlank() &&
                     material.isNotBlank() &&
                     listOf(nozzle, bed).all { it.isBlank() || it.toIntOrNull() != null } &&
-                    (saved until count).all { validStock(full, left[it]) },
+                    (f != null || stock.valid),
             ) {
                 val data =
                     row(
@@ -438,23 +524,12 @@ fun Bench.FilamentEditor(f: Row? = null, product: Row? = null, swatch: Row? = nu
                 if (f != null) save("filaments/${f.id}", data, "PATCH", 2)
                 else
                     launch {
-                        if (created.isEmpty()) created = write("filaments", data).getString("id")
-                        else write("filaments/$created", data, "PATCH")
-                        while (saved < count) {
-                            try {
-                                write(
-                                    "filaments/$created/spools",
-                                    spoolData(full, left[saved], location),
-                                )
-                            } catch (e: Exception) {
-                                currentCoroutineContext().ensureActive()
-                                error(
-                                    "The filament is saved, but spool ${saved + 1} of $count wasn’t added. Save again to add the rest. ${e.message.orEmpty()}"
-                                )
-                            }
-                            saved++
-                        }
-                        repeat(if (swatch == null) 1 else 2) { back() }
+                        if (stock.created.isEmpty())
+                            stock.created = write("filaments", data).getString("id")
+                        else write("filaments/${stock.created}", data, "PATCH")
+                        addSpools(stock)
+                        if (done != null) done()
+                        else repeat(if (swatch == null) 1 else 2) { back() }
                     }
             }
         }
