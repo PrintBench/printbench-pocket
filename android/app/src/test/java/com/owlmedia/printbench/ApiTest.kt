@@ -132,7 +132,7 @@ class ApiTest {
     }
 
     @Test
-    fun addingAFilamentReturnsItsIdForTheSpools() {
+    fun addingAFilamentAndItsSpoolsReturnsTheirIds() {
         MockWebServer().use { server ->
             val api = Remote(server.url("/").toString(), "sample")
             server.enqueue(MockResponse().setResponseCode(201).setBody("""{"id":"f1"}"""))
@@ -140,6 +140,11 @@ class ApiTest {
                 api.call("filaments", method = "POST", body = row("name" to "Sample"))
             }
             assertEquals("f1", added.id)
+            // Each spool's too, so that a label can be put on it.
+            server.enqueue(MockResponse().setResponseCode(201).setBody("""{"id":"s1"}"""))
+            assertEquals("s1", runBlocking {
+                api.call("filaments/f1/spools", method = "POST", body = row("nominalWeight" to 1000))
+            }.id)
         }
     }
 

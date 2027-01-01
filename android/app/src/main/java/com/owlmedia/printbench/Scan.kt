@@ -37,89 +37,194 @@ import com.google.zxing.common.HybridBinarizer
 import java.util.concurrent.Executors
 import kotlinx.coroutines.*
 
+/** What was scanned on the way to adding a roll, to save with it. */
+class Scanned(val barcode: String = "", /** A blank label that is going on the roll. */ val label: String = "")
+
 /** Lives with the page, because a page's own state is put away while another one covers it. */
 class ScanSession {
     /** Off once something is read. A box left in view would otherwise be read again straight away. */
     var watching by mutableStateOf(true)
-    var saved by mutableStateOf(false)
     var typed by mutableStateOf("")
     var asked = false
+    /** What was just done, until the next scan. */
+    var notice by mutableStateOf<String?>(null)
+    /** A blank label waiting for its roll's box to be scanned. */
+    var label by mutableStateOf<String?>(null)
+    /** Rolls just added, which can each have a label scanned onto them. */
+    var added by mutableStateOf(listOf<Row>())
+    var labelling by mutableStateOf(false)
+    /** The label just used is still in view when the next one is wanted. */
+    var lastLabel: String? = null
+
+    fun stopLabelling() {
+        labelling = false
+        added = emptyList()
+        lastLabel = null
+        watching = false
+    }
 }
 
-fun Bench.scanRolls() {
+fun Bench.scan() {
     val session = ScanSession()
-    open("Scan barcode") { ScanRolls(session) }
+    open("Scan") { ScanScreen(session) }
 }
+
+/** The camera, and a box to type in for when it can't be used. */
+@Composable
+internal fun Bench.ScanPane(
+    session: ScanSession,
+    again: String = "Scan again",
+    ignoring: String? = null,
+    look: (String) -> Unit,
+) {
+    when {
+        session.watching -> CodeCamera(session, ignoring, look)
+        busy -> Caption("Looking it up…")
+        else -> Action(again) { session.watching = true }
+    }
+    Section("Or type it") {
+        Field("Number or label code", session.typed) { session.typed = it }
+    }
+    Action("Look up", session.typed.isNotBlank() && !busy) { look(session.typed) }
+}
+
+private suspend fun Bench.lookUp(code: String) =
+    api.call("filament-lookup", mapOf("code" to code.trim()))
 
 @Composable
-private fun Bench.ScanRolls(session: ScanSession) = Screen {
+private fun Bench.ScanScreen(session: ScanSession) = Screen {
     val pages = stack
     val depth = remember { pages.size }
+    fun close(notice: String?) {
+        while (pages.size > depth) pages.removeAt(pages.lastIndex)
+        session.notice = notice
+        session.label = null
+    }
     fun look(code: String) {
         session.watching = false
-        session.saved = false
+        session.notice = null
         launch {
-            val found = api.call("filament-lookup", mapOf("code" to code.trim()))
-            showScan(found) {
-                while (pages.size > depth) pages.removeAt(pages.lastIndex)
-                session.typed = ""
-                session.saved = true
+            val found = lookUp(code)
+            session.typed = ""
+            if (session.labelling) putLabel(session, found, code)
+            else {
+                val label = session.label
+                showScan(
+                    found,
+                    label,
+                    useNext = {
+                        close(null)
+                        session.label = it
+                        session.watching = true
+                    },
+                    attached = { close(it) },
+                ) { scanned, spools ->
+                    close("Saved to your filaments")
+                    // A roll whose label was scanned first has it already.
+                    session.added = if (scanned.label.isEmpty()) spools else emptyList()
+                }
+                session.added = emptyList()
             }
         }
     }
     Form {
-        if (session.saved) Text("Saved to your filaments", color = green)
+        session.notice?.let { Text(it, color = green) }
+        val roll = session.added.firstOrNull()
         when {
-            session.watching -> CodeCamera(session, ::look)
-            busy -> Caption("Looking it up…")
-            else ->
-                Action(if (session.saved) "Scan the next roll" else "Scan again") {
-                    session.saved = false
+            session.labelling && roll != null ->
+                Section {
+                    Heading("Scan a blank label for ${roll.spoolName}")
+                    val left = session.added.size
+                    Caption(if (left == 1) "Last one" else "$left rolls to go")
+                    Action("Stop") { session.stopLabelling() }
+                }
+            session.label != null ->
+                Section {
+                    Heading("Label ${session.label} goes on the next roll")
+                    Caption("Scan the barcode on its box.")
+                    Action("Don’t use this label") { session.label = null }
+                }
+            roll != null ->
+                Action(if (session.added.size == 1) "Put a label on it" else "Put labels on them") {
+                    session.notice = null
+                    session.labelling = true
                     session.watching = true
                 }
         }
-        Section("Or type it") {
-            Field("Number under the barcode", session.typed) { session.typed = it }
-        }
-        Action("Look up", session.typed.isNotBlank() && !busy) { look(session.typed) }
+        ScanPane(
+            session,
+            if (session.added.isEmpty()) "Scan again" else "Scan the next roll",
+            session.lastLabel.takeIf { session.labelling },
+            ::look,
+        )
     }
 }
 
-private fun Bench.showScan(found: Row, done: () -> Unit) {
+private suspend fun Bench.putLabel(session: ScanSession, found: Row, scanned: String) {
+    val roll = session.added.first()
+    found.optJSONObject("spool")?.takeIf { found.str("kind") == "spool" }?.let {
+        error("That label is already on ${it.spoolName}. Scan one that hasn’t been used.")
+    }
+    check(found.str("kind") == "unused_label") {
+        "That isn’t a PrintBench label. Scan one you have printed."
+    }
+    val code = found.str("code")
+    write("spools/${roll.id}", row("code" to code), "PATCH")
+    session.lastLabel = scanned
+    session.added = session.added.drop(1)
+    session.notice = "Label $code is on ${roll.spoolName}"
+    if (session.added.isEmpty()) session.stopLabelling() else session.watching = true
+}
+
+private typealias Added = (Scanned, List<Row>) -> Unit
+
+/** `label` is a blank one scanned just before, which goes on whatever this is. */
+private fun Bench.showScan(
+    found: Row,
+    label: String?,
+    useNext: (String) -> Unit,
+    attached: (String) -> Unit,
+    done: Added,
+) {
     val spool = found.optJSONObject("spool")
     val filament = found.optJSONObject("filament")
     val kind = found.str("kind")
-    if (kind == "spool" && spool != null) return open(spool.spoolName) { Spool(spool) }
-    check(kind != "unused_label") {
-        "That label isn’t on a spool. Scan the barcode on the box to add a roll."
+    if (kind == "spool" && spool != null) {
+        check(label == null) {
+            "That is the label of a roll you have. Scan the barcode on the new roll’s box."
+        }
+        return open(spool.spoolName) { Spool(spool) }
     }
+    if (kind == "unused_label")
+        return open("New label") { NewLabel(found.str("code"), useNext, attached, done) }
     val barcode =
         checkNotNull(found.str("barcode").optional()) {
             "PrintBench can’t save that code. Use the barcode with a number under it."
         }
+    val scanned = Scanned(barcode, label.orEmpty())
     val matches = found.items("matches")
     val archived = filament?.optBoolean("archived") == true
     when {
         filament != null && spool != null && !archived ->
             open("Add rolls") {
                 AddRolls(
-                    barcode,
+                    scanned,
                     done,
                     filament = filament,
                     last = spool,
                     others = matches.filter { it.str("filamentId") != filament.id },
                 )
             }
-        matches.size == 1 -> open("Add rolls") { AddRolls(barcode, done, match = matches[0]) }
-        matches.isNotEmpty() -> chooseMatch(matches, barcode, done)
+        matches.size == 1 -> open("Add rolls") { AddRolls(scanned, done, match = matches[0]) }
+        matches.isNotEmpty() -> chooseMatch(matches, scanned, done)
         else ->
             open("New barcode") {
-                UnknownBarcode(barcode, filament?.name.takeIf { archived }, done)
+                UnknownBarcode(scanned, filament?.name.takeIf { archived }, done)
             }
     }
 }
 
-private fun Bench.chooseMatch(matches: List<Row>, barcode: String, done: () -> Unit): Unit =
+private fun Bench.chooseMatch(matches: List<Row>, scanned: Scanned, done: Added): Unit =
     open("Which roll is it?") {
         Screen {
             Form {
@@ -127,7 +232,7 @@ private fun Bench.chooseMatch(matches: List<Row>, barcode: String, done: () -> U
                 matches.forEach { match ->
                     Section {
                         FilamentLabel(match) {
-                            open("Add rolls") { AddRolls(barcode, done, match = match) }
+                            open("Add rolls") { AddRolls(scanned, done, match = match) }
                         }
                     }
                 }
@@ -136,30 +241,101 @@ private fun Bench.chooseMatch(matches: List<Row>, barcode: String, done: () -> U
     }
 
 @Composable
-private fun Bench.UnknownBarcode(barcode: String, archived: String?, done: () -> Unit) = Screen {
+private fun Bench.UnknownBarcode(scanned: Scanned, archived: String?, done: Added) = Screen {
     Form {
-        Section { Info("Barcode", barcode) }
+        Section { Info("Barcode", scanned.barcode) }
         if (archived != null)
             Caption("Your last roll was $archived, which is archived. Restore it on the web to use it again.")
         Caption("Tell PrintBench what this is once and it will know the barcode next time.")
-        Action("Choose a filament I have") {
-            open("Choose a filament") {
-                Screen {
-                    Feed("filaments") { item ->
-                        Box(Modifier.padding(16.dp, 14.dp)) {
-                            FilamentLabel(item) {
-                                open("Add rolls") { AddRolls(barcode, done, filament = item) }
-                            }
-                        }
-                    }
+        Choices(scanned, done)
+    }
+}
+
+@Composable
+private fun Bench.NewLabel(
+    code: String,
+    useNext: (String) -> Unit,
+    attached: (String) -> Unit,
+    done: Added,
+) = Screen {
+    Form {
+        Section { Info("Label", code) }
+        Caption("This label isn’t on a roll yet.")
+        if (can("filament:write")) {
+            Heading("Add a new roll")
+            Action("Scan its box") { useNext(code) }
+            Choices(Scanned(label = code), done)
+            Heading("Or use it on a roll you have")
+            Action("Put it on a spool I have") {
+                chooseFilament("Choose a spool") { item ->
+                    open(item.name) { AttachLabel(item, code, attached) }
                 }
             }
         }
-        Action("Find it in the catalogue") {
-            open("Filament catalogue") { Catalogue(barcode, done) }
+    }
+}
+
+@Composable
+private fun Bench.AttachLabel(item: Row, code: String, attached: (String) -> Unit) = Screen {
+    Feed("filaments/${item.id}/spools") { spool ->
+        LinkRow({
+            confirmation =
+                Confirmation(
+                    "Put label $code on “${spool.spoolName}”?",
+                    "If you have already put a label on this spool, the old one will stop working.",
+                    "Use this label",
+                ) {
+                    write("spools/${spool.id}", row("code" to code), "PATCH")
+                    attached("Label $code is on ${spool.spoolName}")
+                }
+        }) {
+            Heading(spool.spoolName)
+            Caption(listOfNotNull(spool.grams(), spool.str("location").optional()).joinToString(" · "))
         }
-        Action("Enter it manually") {
-            open("New filament") { FilamentEditor(barcode = barcode, done = done) }
+    }
+}
+
+private fun Bench.chooseFilament(title: String, chosen: (Row) -> Unit) =
+    open(title) {
+        Screen {
+            Feed("filaments") { item ->
+                Box(Modifier.padding(16.dp, 14.dp)) { FilamentLabel(item) { chosen(item) } }
+            }
+        }
+    }
+
+@Composable
+private fun Bench.Choices(scanned: Scanned, done: Added) {
+    Action("Choose a filament I have") {
+        chooseFilament("Choose a filament") { item ->
+            open("Add rolls") { AddRolls(scanned, done, filament = item) }
+        }
+    }
+    Action("Find it in the catalogue") {
+        open("Filament catalogue") { Catalogue(scanned) { done(scanned, it) } }
+    }
+    Action("Enter it manually") {
+        open("New filament") { FilamentEditor(scanned = scanned) { done(scanned, it) } }
+    }
+}
+
+/** Finds one spool by its label, for a print log. */
+@Composable
+internal fun Bench.ScanSpool(found: (Row, Row) -> Unit) {
+    val session = remember { ScanSession() }
+    Form {
+        ScanPane(session) { code ->
+            session.watching = false
+            launch {
+                val result = lookUp(code)
+                val spool = result.optJSONObject("spool")
+                val filament = result.optJSONObject("filament")
+                check(result.str("kind") == "spool" && spool != null && filament != null) {
+                    "That isn’t the label of a spool. Scan the PrintBench label on the roll."
+                }
+                check(!spool.optBoolean("archived")) { "${spool.spoolName} is archived." }
+                found(filament, spool)
+            }
         }
     }
 }
@@ -191,8 +367,8 @@ private fun FilamentLabel(item: Row, open: (() -> Unit)? = null) =
 
 @Composable
 private fun Bench.AddRolls(
-    barcode: String,
-    done: () -> Unit,
+    scanned: Scanned,
+    done: Added,
     filament: Row? = null,
     last: Row? = null,
     match: Row? = null,
@@ -201,7 +377,7 @@ private fun Bench.AddRolls(
     val stock =
         rememberSaveable(saver = Stock.Saver) {
             fun known(key: String) = match.str(key, last.str(key)).removeSuffix(".0")
-            Stock(1, barcode, match.str("catalogSizeUuid", last.str("catalogSizeUuid")), known("lowStockThreshold"))
+            Stock(scanned, match.str("catalogSizeUuid", last.str("catalogSizeUuid")), known("lowStockThreshold"))
                 .apply {
                     created = filament?.id ?: match.str("filamentId")
                     full = known("nominalWeight").ifEmpty { "1000" }
@@ -220,7 +396,8 @@ private fun Bench.AddRolls(
             )
         }
         if (others.isNotEmpty())
-            Action("It’s a different colour") { chooseMatch(others, barcode, done) }
+            Action("It’s a different colour") { chooseMatch(others, scanned, done) }
+        if (scanned.label.isNotEmpty()) Section { Info("Label", scanned.label) }
         StockFields(stock)
         Action(if (stock.count == 1) "Add 1 roll" else "Add ${stock.count} rolls", stock.valid && !busy) {
             launch {
@@ -242,7 +419,7 @@ private fun Bench.AddRolls(
                             )
                             .getString("id")
                 addSpools(stock)
-                done()
+                done(scanned, stock.added)
             }
         }
     }
@@ -286,7 +463,7 @@ private fun Context.cameraAllowed() =
     ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
 @Composable
-private fun CodeCamera(session: ScanSession, found: (String) -> Unit) {
+private fun CodeCamera(session: ScanSession, ignoring: String?, found: (String) -> Unit) {
     val context = LocalContext.current
     val exists = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
     var allowed by remember { mutableStateOf(context.cameraAllowed()) }
@@ -305,7 +482,7 @@ private fun CodeCamera(session: ScanSession, found: (String) -> Unit) {
     }
     when {
         !exists -> Caption("This device can’t scan barcodes. Type the number instead.")
-        allowed -> CodePreview(found)
+        allowed -> CodePreview(ignoring, found)
         else -> {
             Caption("Allow camera access to scan barcodes, or type the number.")
             Action("Open Settings") {
@@ -321,7 +498,7 @@ private fun CodeCamera(session: ScanSession, found: (String) -> Unit) {
 }
 
 @Composable
-private fun CodePreview(found: (String) -> Unit) {
+private fun CodePreview(ignoring: String?, found: (String) -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val view = remember {
@@ -354,7 +531,7 @@ private fun CodePreview(found: (String) -> Unit) {
                 plane.buffer.get(luma, 0, minOf(luma.size, plane.buffer.remaining()))
                 val read = readCode(luma, plane.rowStride, it.width, it.height)
                 // A blurred frame can pass the check digit by luck, but not twice the same way.
-                if (read != null && read == previous) code.complete(read)
+                if (read != null && read == previous && read != ignoring) code.complete(read)
                 if (read != null) previous = read
             }
         }
@@ -380,7 +557,7 @@ private fun CodePreview(found: (String) -> Unit) {
         AndroidView(
             { view },
             wide.height(300.dp).clip(rounded).semantics {
-                contentDescription = "Camera. Point it at the barcode on the box."
+                contentDescription = "Camera. Point it at the barcode on a box or at a label."
             },
         )
 }

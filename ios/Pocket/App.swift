@@ -5,6 +5,9 @@ import SwiftUI
   let account: Account
   @Published var demoPhotos: [String: [Data]] = [:]
   @Published var revision = 0
+  /// How the last spool was weighed, and where the last one was put. The next is often the same.
+  @Published var weighsSpool = false
+  @Published var lastPlace: String?
   private(set) var deletedPath: String?
   @Published var tracking: PrintActivity?
   /// Nil until it is read, and for good where the server or this account has no maintenance.

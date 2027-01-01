@@ -459,25 +459,36 @@ struct PrintEditor: View {
                 Feed(path: "filaments/" + item.id + "/spools") { (spools: [Spool]) in
                   ForEach(spools.filter { spool in !lines.contains { $0.id == spool.id } }) { s in
                     Button("\(s.name) · \(s.remaining.formatted()) g") {
-                      lines.append(
-                        SpoolLine(
-                          id: s.id, name: item.name + " · " + s.name,
-                          grams: lines.isEmpty ? fields["filamentUsed"] ?? "" : ""))
-                      if fields["material", default: ""].isEmpty {
-                        fields["material"] = item.material
-                      }
-                      if fields["colorHex", default: ""].isEmpty {
-                        fields["colorHex"] = item.colorHex
-                      }
-                      choosing = false
+                      use(item, s)
                     }
                   }
                 }.pocketTitle(item.name)
               }
             }
-          }.pocketTitle("Choose filament").toolbar { Button("Cancel") { choosing = false } }
+          }.pocketTitle("Choose filament").toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { choosing = false } }
+            ToolbarItem(placement: .primaryAction) {
+              NavigationLink {
+                ScanSpool { item, spool in use(item, spool) }
+              } label: {
+                Label("Scan a label", systemImage: "barcode.viewfinder")
+              }
+            }
+          }
         }
       }
+  }
+
+  private func use(_ filament: Filament, _ spool: Spool) {
+    choosing = false
+    // It may be scanned when it is already in the list.
+    guard !lines.contains(where: { $0.id == spool.id }) else { return }
+    lines.append(
+      SpoolLine(
+        id: spool.id, name: filament.name + " · " + spool.name,
+        grams: lines.isEmpty ? fields["filamentUsed"] ?? "" : ""))
+    if fields["material", default: ""].isEmpty { fields["material"] = filament.material }
+    if fields["colorHex", default: ""].isEmpty { fields["colorHex"] = filament.colorHex }
   }
 }
 

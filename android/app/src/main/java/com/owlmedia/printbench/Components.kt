@@ -312,6 +312,10 @@ class Bench(
     var maintenanceFailure by mutableStateOf<String?>(null)
     var maintenanceRequest = 0
 
+    /** How the last spool was weighed, and where the last one was put. The next is often the same. */
+    var weighsSpool by mutableStateOf(false)
+    var lastPlace by mutableStateOf<String?>(null)
+
     var busy by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
     var confirmation by mutableStateOf<Confirmation?>(null)

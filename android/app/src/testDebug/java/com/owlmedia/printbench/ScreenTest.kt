@@ -287,12 +287,12 @@ class ScreenTest {
         fun field(label: String) = ui.onNode(hasSetTextAction() and hasText(label))
         fun press(text: String) = ui.onNodeWithText(text).performScrollTo().performClick()
         fun look(code: String) {
-            field("Number under the barcode").performScrollTo().performTextReplacement(code)
+            field("Number or label code").performScrollTo().performTextReplacement(code)
             press("Look up")
         }
         tap("Filaments")
         screenshot("filaments-scan-button")
-        ui.onNodeWithContentDescription("Scan barcode").performClick()
+        ui.onNodeWithContentDescription("Scan").performClick()
         // Known from the last roll, whose details are filled in.
         look("5901234123457")
         ui.onNodeWithText("Lagoon").assertIsDisplayed()
@@ -335,6 +335,87 @@ class ScreenTest {
         ui.onNodeWithText("Prusament · PLA · 1 spool").assertExists()
         ui.onNode(hasScrollAction()).performScrollToNode(hasText("Lagoon"))
         ui.onNodeWithText("Prusament · PLA · 3 spools").assertExists()
+    }
+
+    @Test
+    fun scanningALabelPutsItOnARollAndOpensItAfterThat() {
+        fun field(label: String) = ui.onNode(hasSetTextAction() and hasText(label))
+        fun press(text: String) = ui.onNodeWithText(text).performScrollTo().performClick()
+        fun look(code: String) {
+            field("Number or label code").performScrollTo().performTextReplacement(code)
+            press("Look up")
+        }
+        tap("Filaments")
+        ui.onNodeWithContentDescription("Scan").performClick()
+        // Two new rolls, then a label for each. One that is in use is refused.
+        look("5901234123457")
+        ui.onNodeWithContentDescription("More spools").performScrollTo().performClick()
+        press("Add 2 rolls")
+        press("Put labels on them")
+        ui.onNodeWithText("2 rolls to go").assertIsDisplayed()
+        screenshot("scan-labelling")
+        look("https://bench.example.org/s/P0CKT2S")
+        ui.onNodeWithText("That label is already on Marigold · 01. Scan one that hasn’t been used.")
+            .assertIsDisplayed()
+        tap("OK")
+        look("NEWR010")
+        ui.onNodeWithText("Last one").assertIsDisplayed()
+        look("NEWR02Y")
+        ui.onNodeWithText("Last one").assertDoesNotExist()
+
+        // The label first, then the box it belongs to.
+        look("NEWR03W")
+        screenshot("scan-new-label")
+        press("Scan its box")
+        ui.onNodeWithText("Label NEWR03W goes on the next roll").assertIsDisplayed()
+        look("198973776067")
+        ui.onNodeWithText("NEWR03W").assertExists()
+        ui.onNodeWithContentDescription("More spools").performScrollTo().assertIsNotEnabled()
+        press("Add 1 roll")
+        ui.onNodeWithText("Put a label on it").assertDoesNotExist()
+
+        // A label on a spool there already, which is then a scan away.
+        look("BBBBBBB")
+        press("Put it on a spool I have")
+        tap("Sage")
+        tap("Sage · 01")
+        tap("Use this label")
+        ui.onNodeWithText("Label BBBBBBB is on Sage · 01").assertIsDisplayed()
+        look("bbbbbbb")
+        ui.onNodeWithText("870 g").assertExists()
+        press("Move here").let { ui.onNodeWithText("Move here").assertIsNotEnabled() }
+        field("New location").performScrollTo().performTextInput("Shelf B")
+        press("Move here")
+        ui.onNodeWithText("Shelf B").assertExists()
+        back()
+
+        // The next roll is offered the same place, and weighed on its spool.
+        look("P0CKT1V")
+        field("New location").performScrollTo().assertTextContains("Shelf B")
+        press("Weight includes the spool")
+        field("Scale reading (g)").performScrollTo().performTextInput("100")
+        ui.onNodeWithText("Record measurement").performScrollTo().assertIsNotEnabled()
+        field("Scale reading (g)").performScrollTo().performTextReplacement("693")
+        ui.onNodeWithText("500 g of filament").assertExists()
+        screenshot("scan-spool")
+        press("Record measurement")
+        ui.onNodeWithText("500 g").assertExists()
+    }
+
+    @Test
+    fun printLogCanPickItsSpoolByLabel() {
+        fun field(label: String) = ui.onNode(hasSetTextAction() and hasText(label))
+        ui.onNodeWithText("Helix vase").performScrollTo().performClick()
+        ui.onNodeWithText("Log another print").performScrollTo().performClick()
+        ui.onNodeWithText("Add spool").performScrollTo().performClick()
+        tap("Scan a label")
+        field("Number or label code").performScrollTo().performTextInput("NEWR010")
+        ui.onNodeWithText("Look up").performScrollTo().performClick()
+        ui.onNodeWithText("That isn’t the label of a spool", substring = true).assertIsDisplayed()
+        tap("OK")
+        field("Number or label code").performScrollTo().performTextReplacement("P0CKT3Q")
+        ui.onNodeWithText("Look up").performScrollTo().performClick()
+        field("Sage · Sage · 01 (g)").performScrollTo().assertIsDisplayed()
     }
 
     @Test

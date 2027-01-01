@@ -21,7 +21,8 @@ struct Spool: Identifiable, Decodable, Hashable {
   let nominalWeight, remaining: Double
   let lowStock: Bool
   let purchaseCost, emptyWeight, lowStockThreshold: Double?
-  var catalogSizeUuid: String?
+  var catalogSizeUuid, code: String?
+  var archived: Bool?
   var name: String { label ?? "Spool · " + String(id.prefix(6)) }
 }
 struct Filaments: View {
@@ -70,7 +71,7 @@ struct Filaments: View {
         Button {
           scanning = true
         } label: {
-          Label("Scan barcode", systemImage: "barcode.viewfinder")
+          Label("Scan", systemImage: "barcode.viewfinder")
         }
         Menu {
           Button {
@@ -87,7 +88,7 @@ struct Filaments: View {
           Label("Add filament", systemImage: "plus")
         }
       }
-    }.sheet(isPresented: $scanning) { ScanRolls() }.sheet(item: $mode) { choice in
+    }.sheet(isPresented: $scanning) { ScanScreen() }.sheet(item: $mode) { choice in
       NavigationStack {
         Group {
           switch choice {
@@ -162,19 +163,15 @@ struct FilamentEditor: View {
   @State var material: String
   @State var hex: String
   let swatch: CatalogueProduct.Swatch?
-  let onSave: (() -> Void)?
+  let onSave: (([Spool]) -> Void)?
   @State var nozzle: Int?
   @State var bed: Int?
   @State private var stock: NewStock
   init(
     item: Filament? = nil, product: CatalogueProduct? = nil, swatch: CatalogueProduct.Swatch? = nil,
-    barcode: String? = nil, onSave: (() -> Void)? = nil
+    scanned: Scanned? = nil, onSave: (([Spool]) -> Void)? = nil
   ) {
-    var stock = NewStock()
-    stock.barcode = barcode
-    // A scanned roll is in your hand, so there is at least one.
-    if barcode != nil { stock.minimum = 1 }
-    _stock = State(initialValue: stock)
+    _stock = State(initialValue: NewStock(scanned))
     self.swatch = swatch
     self.onSave = onSave
     _nozzle = State(
@@ -229,7 +226,7 @@ struct FilamentEditor: View {
           stock.filamentID = try JSONDecoder().decode(Created.self, from: data).id
         }
         if stock.filamentID != nil { try await bench.addSpools($stock) }
-        if let onSave { onSave() } else { dismiss() }
+        if let onSave { onSave(stock.added) } else { dismiss() }
       }.disabled(
         name.clean.isEmpty || material.clean.isEmpty || (item == nil && !stock.isValid))
     }.pocketTitle(item == nil ? "New filament" : "Edit filament")
@@ -242,7 +239,11 @@ extension Bench {
     while stock.wrappedValue.saved < stock.wrappedValue.count {
       let (saved, count) = (stock.wrappedValue.saved, stock.wrappedValue.count)
       do {
-        try await write("filaments/" + id + "/spools", stock.wrappedValue.body(saved))
+        let data = try await write("filaments/" + id + "/spools", stock.wrappedValue.body(saved))
+        // Only needed to offer a label, so an answer that can’t be read is no failure.
+        if let spool = try? JSONDecoder().decode(Spool.self, from: data) {
+          stock.wrappedValue.added.append(spool)
+        }
       } catch {
         throw Failure(
           "The filament is saved, but spool \(saved + 1) of \(count) wasn’t added. Save again to add the rest. \(error.localizedDescription)"
@@ -260,6 +261,7 @@ struct NewStock {
   static let weights = 0.0...100_000
   var filamentID: String?
   var saved = 0
+  var added: [Spool] = []
   var minimum = 0
   var count = 1
   var full: Double? = 1000
@@ -269,9 +271,16 @@ struct NewStock {
   var cost: Double?
   var place = ""
   /// From a scan. Nothing asks for these, and the server keeps them with each spool.
-  var barcode: String?
+  var scanned: Scanned?
   var sizeID: String?
   var low: Double?
+  init(_ scanned: Scanned? = nil) {
+    self.scanned = scanned
+    // A scanned roll is in your hand, so there is at least one.
+    if scanned != nil { minimum = 1 }
+  }
+  /// A label goes on one roll.
+  var most: Int { scanned?.label == nil ? Self.limit : 1 }
   static func valid(full: Double?, remaining: Double?) -> Bool {
     guard let full, full > 0, weights.contains(full) else { return false }
     return remaining.map(weights.contains) ?? true
@@ -288,7 +297,8 @@ struct NewStock {
     body["purchaseCost"] = cost
     body["lowStockThreshold"] = low
     body["catalogSizeUuid"] = sizeID
-    body["barcode"] = barcode
+    body["barcode"] = scanned?.barcode
+    body["code"] = scanned?.label
     return body
   }
 }
@@ -303,7 +313,7 @@ struct StockFields: View {
   }
   var body: some View {
     Section {
-      Stepper("Spools · \(stock.count)", value: $stock.count, in: max(stock.saved, stock.minimum)...NewStock.limit)
+      Stepper("Spools · \(stock.count)", value: $stock.count, in: max(stock.saved, stock.minimum)...stock.most)
       if stock.count > 0 {
         LabeledContent("Full spool (g)") {
           TextField("Required", value: $stock.full, format: .number)
@@ -435,6 +445,27 @@ private struct SpoolEditor: View {
   }
 }
 
+/// Offers the last place used, so that putting several rolls on one shelf is a scan and a tap each.
+private struct MoveSpool: View {
+  @EnvironmentObject private var bench: Bench
+  let spool: Spool
+  @State private var place: String?
+
+  var body: some View {
+    let suggested = bench.lastPlace == spool.location ? "" : bench.lastPlace ?? ""
+    Section("Move spool") {
+      TextField(
+        "New location", text: Binding(get: { place ?? suggested }, set: { place = $0 }))
+      Action("Move here") {
+        let target = (place ?? suggested).clean
+        try await bench.write("spools/" + spool.id, ["location": target], method: "PATCH")
+        bench.lastPlace = target
+        place = nil
+      }.disabled((place ?? suggested).clean.isEmpty)
+    }
+  }
+}
+
 struct SpoolScreen: View {
   struct History: Decodable {
     struct Change: Identifiable, Decodable {
@@ -466,19 +497,29 @@ struct SpoolScreen: View {
       if let cost = history.spool.purchaseCost { LabeledContent("Purchase cost", value: cost.formatted()) }
       if let weight = history.spool.emptyWeight { LabeledContent("Empty weight", value: weight.formatted() + " g") }
       if let low = history.spool.lowStockThreshold { LabeledContent("Low stock at", value: low.formatted() + " g") }
+      if let code = history.spool.code { LabeledContent("Spool code", value: code) }
       if bench.can("filament:write") {
         NavigationLink("Edit spool") { SpoolEditor(spool: history.spool) }
         Section("Update stock") {
-          TextField("Net filament weight (g)", value: $grams, format: .number).keyboardType(
-            .decimalPad
-          ).focused($measuring)
+          let tare = history.spool.emptyWeight
+          if tare != nil { Toggle("Weight includes the spool", isOn: $bench.weighsSpool) }
+          let whole = bench.weighsSpool && tare != nil
+          let net = grams.map { $0 - (whole ? tare ?? 0 : 0) }
+          TextField(
+            whole ? "Scale reading (g)" : "Net filament weight (g)", value: $grams, format: .number
+          ).keyboardType(.decimalPad).focused($measuring)
+          if whole, let net {
+            Text(net < 0 ? "That is less than the empty spool." : net.formatted() + " g of filament")
+              .foregroundStyle(net < 0 ? .red : .secondary)
+          }
           Action("Record measurement") {
-            guard let grams else { return }
-            try await bench.write("spools/" + spool.id + "/measurements", ["remaining": grams])
+            guard let net else { return }
+            try await bench.write("spools/" + spool.id + "/measurements", ["remaining": net])
             measuring = false
             self.grams = nil
-          }.disabled((grams ?? -1) < 0)
+          }.disabled((net ?? -1) < 0)
         }
+        MoveSpool(spool: history.spool)
       }
       if let prints = history.prints {
         Section("Print usage") {

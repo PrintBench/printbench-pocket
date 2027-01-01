@@ -309,6 +309,7 @@ class Workshop(private val context: Context) : Api {
                     "location" to "Dry box ${i+1}",
                     "label" to "$name · 01",
                 )
+            spools.last().put("code", listOf("P0CKT1V", "P0CKT2S", "P0CKT3Q", "P0CKT4N", "P0CKT5K")[i])
             if (i == 0)
                 spools.last().put("barcode", "5901234123457").put("purchaseCost", 24.5).put("emptyWeight", 193)
             changes["s$i"] =
@@ -511,6 +512,17 @@ class Workshop(private val context: Context) : Api {
 
     /** One barcode for each way a scan can go. Any other is unknown until a spool is saved with it. */
     private fun lookup(code: String): Row {
+        val label = code.substringAfterLast('/').uppercase()
+        if (label.length == 7) {
+            val spool = spools.find { it.str("code") == label }
+            return row(
+                "kind" to if (spool == null) "unused_label" else "spool",
+                "code" to label,
+                "spool" to spool,
+                "filament" to filaments.find { it.id == spool.str("filamentId") },
+                "matches" to JSONArray(),
+            )
+        }
         val barcode = if (code.length == 13) code.removePrefix("0") else code
         fun match(id: String, name: String, hex: String, brand: String, material: String) =
             row(
@@ -705,6 +717,7 @@ class Workshop(private val context: Context) : Api {
                         row("filamentId" to id, "remaining" to grams, "lowStockThreshold" to 150,
                             "lowStock" to (grams <= body.optDouble("lowStockThreshold", 150.0))),
                     )
+                    if (method == "POST") return spools.first()
                 } else {
                     save(filaments)
                     if (method == "POST") return filaments.first()
