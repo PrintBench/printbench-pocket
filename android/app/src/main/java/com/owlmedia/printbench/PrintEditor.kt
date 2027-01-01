@@ -146,11 +146,21 @@ private fun PrintTime(label: String, raw: String, edit: Boolean, update: (String
     if (time != null && edit) Action("Clear ${label.lowercase()}") { update("") }
 }
 
+// A repeat is a new record. Never carry over a result, stock deduction or elapsed time.
+internal fun repeatSetup(template: Row): Map<String, String> = buildMap {
+    val settings = template.optJSONObject("settings")
+    settings?.keys()?.forEach { key ->
+        if (!settings.isNull(key)) put(key, settings.str(key))
+    }
+    template.optJSONObject("file")?.let { put("fileId", it.id) }
+    template.str("printerName").optional()?.let { put("printerName", it) }
+}
+
 @Composable
-fun Bench.PrintEditor(run: Row? = null, model: Row? = null): Unit = Screen {
+fun Bench.PrintEditor(run: Row? = null, model: Row? = null, template: Row? = null): Unit = Screen {
     val edit = can("print:write")
-    val linked = run?.optJSONObject("model")
-    var changes by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
+    val linked = (run ?: template)?.optJSONObject("model")
+    var changes by rememberSaveable { mutableStateOf(template?.let(::repeatSetup).orEmpty()) }
     fun get(key: String) = changes[key] ?: run.original(key)
     fun set(key: String, value: String) {
         changes = changes + (key to value)
@@ -237,17 +247,20 @@ fun Bench.PrintEditor(run: Row? = null, model: Row? = null): Unit = Screen {
     Form {
         if (linked != null && can("model:read")) Action(linked.name) { model(linked.id) }
         else Heading(model.str("name", linked.str("name")))
+        if (template != null) Caption(
+            "New log using the saved setup. Record fresh times and spool usage. Saving does not start a printer."
+        )
         Section("Print details") {
             Choice(
                 "Result",
                 get("status"),
-                listOf("in_progress", "success", "partial", "failed"),
+                printOutcomes,
                 edit,
             ) {
                 set("status", it)
             }
             input("Printer", "printerName")
-            val choices = (files + listOfNotNull(run?.optJSONObject("file"))).associateBy { it.id }
+            val choices = (files + listOfNotNull((run ?: template)?.optJSONObject("file"))).associateBy { it.id }
             Choice(
                 "File printed",
                 get("fileId"),
@@ -341,12 +354,23 @@ fun Bench.PrintEditor(run: Row? = null, model: Row? = null): Unit = Screen {
                 select("Bed adhesion", "adhesion", listOf("none", "skirt", "brim", "raft"))
             }
         }
+        if (run != null && linked != null && (edit || can("queue:write"))) {
+            Section("Print again") {
+                if (can("queue:write")) Action("Queue again") {
+                    open("New request") { RequestEditor(model = linked, template = run) }
+                }
+                if (edit) Action("Log another print") {
+                    open("Log print") { PrintEditor(template = run) }
+                }
+                Caption("Review a new draft. Nothing is sent to the printer.")
+            }
+        }
         if (run.str("status") == "in_progress") Track("prints/${run!!.id}", linked.str("name"))
         if (edit)
             Action("Save print", !busy) {
                 launch {
                     val data =
-                        printData(run, model?.id, changes, lines.takeIf { spoolJson.isNotEmpty() })
+                        printData(run, model?.id ?: template?.getJSONObject("model")?.id, changes, lines.takeIf { spoolJson.isNotEmpty() })
                     if (run == null) write("prints", data)
                     else if (data.length() > 0) write("prints/${run.id}", data, "PATCH")
                     back()

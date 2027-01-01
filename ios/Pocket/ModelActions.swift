@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import SwiftUI
 
 struct NamedItem: Decodable, Identifiable, Hashable {
@@ -13,8 +14,9 @@ struct ModelActions: View {
   @EnvironmentObject var bench: Bench
   let model: Model
   @Binding var action: ModelOperation?
+  var includeQueue = true
   var body: some View {
-    if bench.can("queue:write") {
+    if includeQueue && bench.can("queue:write") {
       Button {
         action = .queue
       } label: {
@@ -25,7 +27,7 @@ struct ModelActions: View {
       Button {
         action = .collections
       } label: {
-        Label("Add to collection", systemImage: "square.stack")
+        Label("Manage collections", systemImage: "square.stack")
       }
       Button {
         action = .move
@@ -88,32 +90,26 @@ private struct CollectionPicker: View {
   let model: Model
   @State private var memberIDs: Set<String>?
   @State private var error: String?
-  @State private var adding = false
+  @State private var saving = false
+  @State private var removing: NamedItem?
   @State private var failed = false
   var body: some View {
     Group {
       if let memberIDs {
         Feed(path: "collections") { (collections: [NamedItem]) in
-          Section("Add " + model.name + " to") {
+          Section(model.name) {
             ForEach(collections) { group in
               let joined = memberIDs.contains(group.id)
               Button {
-                adding = true
-                Task {
-                  defer { adding = false }
-                  do {
-                    try await bench.write(
-                      "models/" + model.id + "/collections/" + group.id, method: "PUT")
-                    dismiss()
-                  } catch { self.error = error.localizedDescription }
-                }
+                if joined { removing = group } else { update(group, method: "PUT") }
               } label: {
                 HStack {
                   Label(group.name, systemImage: "square.stack.3d.up")
                   Spacer()
                   Image(systemName: joined ? "checkmark" : "plus")
                 }
-              }.disabled(joined || adding)
+              }.disabled(saving)
+                .accessibilityLabel((joined ? "Remove from " : "Add to ") + group.name)
             }
           }
         }
@@ -122,7 +118,17 @@ private struct CollectionPicker: View {
       } else {
         Button("Retry") { Task { await load() } }
       }
-    }.task { await load() }.pocketTitle("Add to collection")
+    }.task { await load() }.pocketTitle("Manage collections")
+      .alert(
+        "Remove from collection?",
+        isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+        presenting: removing
+      ) { group in
+        Button("Remove", role: .destructive) { update(group, method: "DELETE") }
+        Button("Cancel", role: .cancel) {}
+      } message: { group in
+        Text("Remove “\(model.name)” from “\(group.name)”? Its files and other collections will stay unchanged.")
+      }
       .alert(
         "Couldn’t update collections",
         isPresented: Binding(get: { error != nil }, set: { _ in error = nil })
@@ -132,6 +138,17 @@ private struct CollectionPicker: View {
         Text(error ?? "")
       }
   }
+  private func update(_ group: NamedItem, method: String) {
+    saving = true
+    Task {
+      defer { saving = false }
+      do {
+        try await bench.write("models/" + model.id + "/collections/" + group.id, method: method)
+        dismiss()
+      } catch { self.error = error.localizedDescription }
+    }
+  }
+
   private func load() async {
     failed = false
     do {
@@ -151,7 +168,11 @@ private struct ImportStatus: Decodable {
   let modelPublicId, error: String?
 }
 
-private struct Transfer: View {
+struct Transfer: View {
+  init(model: Model?, shared: String = "") {
+    self.model = model
+    _input = State(initialValue: shared)
+  }
   @EnvironmentObject var bench: Bench
   @Environment(\.dismiss) var dismiss
   let model: Model?
@@ -208,13 +229,14 @@ private struct Transfer: View {
             }
           } else {
             Section {
+              if !bench.api.isDemo { NavigationLink("Upload a file") { UploadFile() } }
               TextField("Paste a model URL", text: $input, axis: .vertical).keyboardType(.URL)
                 .autocorrectionDisabled().textInputAutocapitalization(.never).lineLimit(1...5)
             } header: {
               Text("Model link")
             } footer: {
               Text(
-                "Use a MakerWorld or Thingiverse model page. Both require a connected account in PrintBench. Printables only allows downloads in a browser, so upload those files in PrintBench instead."
+                "Use a MakerWorld or Thingiverse model page. Both require a connected account in PrintBench. Printables only allows downloads in a browser, so download those files first."
               )
             }
           }
@@ -257,7 +279,7 @@ private struct Transfer: View {
           }.disabled(model == nil && job == nil && !validURL)
         }
       }
-    }.pocketTitle(model == nil ? "Import from URL" : "Move model")
+    }.pocketTitle(model == nil ? "Import model" : "Move model")
       .task(id: pending) { if pending { await monitor() } }
   }
 
@@ -327,5 +349,75 @@ private struct LibraryPicker: View {
         }.disabled(item.id == current)
       }
     }.pocketTitle("Choose library")
+  }
+}
+
+struct DownloadFile: View {
+  @EnvironmentObject var bench: Bench
+  let path, name, label: String
+  @State private var saved: URL?
+  var body: some View {
+    Group {
+      if let saved {
+        ShareLink(item: saved) { Label("Save or share " + name, systemImage: "square.and.arrow.up") }
+      } else {
+        Action(label, symbol: "arrow.down.circle") {
+          do { saved = try await bench.api.download(path, name: name) }
+          catch { throw Failure("Couldn’t download this file. Check permissions and free space.") }
+        }
+      }
+    }.onDisappear {
+      if let saved { try? FileManager.default.removeItem(at: saved.deletingLastPathComponent()) }
+      saved = nil
+    }
+  }
+}
+
+private struct UploadFile: View {
+  @EnvironmentObject var bench: Bench
+  @State private var library: NamedItem?
+  @State private var picking = false
+  @State private var source: URL?
+  @State private var progress: Double?
+  @State private var ticket: String?
+  @State private var job: ImportStatus?
+  @State private var pickerError = false
+  var body: some View {
+    Form {
+      Section {
+        Button(source?.lastPathComponent ?? "Choose file") { picking = true }
+        NavigationLink(library?.name ?? "Choose library") {
+          LibraryPicker(current: nil, selected: $library)
+        }
+        if pickerError { Text("Couldn’t open that file.") }
+      }.disabled(progress != nil || ticket != nil)
+      if let ticket {
+        Text(job?.error ?? job?.state.capitalized ?? "Uploaded. Waiting for indexing.")
+        Action("Check upload") {
+          job = try await bench.api.get("uploads/" + ticket)
+          bench.revision += 1
+        }
+        if let id = job?.modelPublicId, bench.can("model:read") {
+          NavigationLink("View model") { ModelScreen(id: id) }
+        }
+      } else if let library, let source {
+        if let progress { ProgressView(value: progress) }
+        Action("Upload") {
+          let access = source.startAccessingSecurityScopedResource()
+          progress = 0
+          defer {
+            if access { source.stopAccessingSecurityScopedResource() }
+            progress = nil
+          }
+          do {
+            ticket = try await bench.api.upload(source, library: library.id) { progress = $0 }
+            bench.revision += 1
+          } catch { throw Failure("Upload interrupted. Check the library before trying again.") }
+        }
+      }
+    }.pocketTitle("Upload a file").fileImporter(isPresented: $picking, allowedContentTypes: [.item]) {
+      source = try? $0.get()
+      pickerError = source == nil
+    }
   }
 }

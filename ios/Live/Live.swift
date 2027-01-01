@@ -2,7 +2,7 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-@main struct PocketLive: Widget {
+struct PocketLive: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: PrintActivity.self) { context in
       HStack(spacing: 12) {
@@ -58,5 +58,53 @@ struct RefreshButton: View {
   var body: some View {
     Button(intent: RefreshPrint(id)) { Image(systemName: "arrow.clockwise") }.tint(.mint)
       .accessibilityLabel("Refresh status")
+  }
+}
+
+@main struct PocketWidgets: WidgetBundle {
+  var body: some Widget {
+    WorkshopWidget()
+    PocketLive()
+  }
+}
+
+private struct WorkshopEntry: TimelineEntry {
+  let date = Date()
+  var data: [String: String] = [:]
+}
+
+private struct WorkshopProvider: TimelineProvider {
+  func placeholder(in context: Context) -> WorkshopEntry { WorkshopEntry() }
+  func getSnapshot(in context: Context, completion: @escaping (WorkshopEntry) -> Void) { completion(entry) }
+  func getTimeline(in context: Context, completion: @escaping (Timeline<WorkshopEntry>) -> Void) {
+    completion(Timeline(entries: [entry], policy: .never))
+  }
+  private var entry: WorkshopEntry {
+    let defaults = UserDefaults(suiteName: "group.com.owlmedia.printbench.pocket")
+    return WorkshopEntry(data: defaults?.dictionary(forKey: "workshop") as? [String:String] ?? [:])
+  }
+}
+
+private struct WorkshopWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "Workshop", provider: WorkshopProvider()) { entry in
+      VStack(alignment: .leading, spacing: 3) {
+        Label("Workshop", systemImage: "printer.fill").font(.headline).foregroundStyle(.mint)
+        if let checked = entry.data["checked"] {
+          ForEach(["Open", "Low stock", "Due"], id: \.self) { key in
+            if let count = entry.data[key] { HStack {
+              Text(key == "Open" ? "Open requests" : key == "Due" ? "Maintenance due" : key)
+              Spacer()
+              Text(count).bold()
+            } }
+          }
+          if let status = entry.data["status"] { Text("Tracking · " + status).bold().lineLimit(1) }
+          Text(checked).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+        } else { Text("Open Pocket to view your workshop.") }
+      }.font(.caption).minimumScaleFactor(0.75).privacySensitive()
+        .containerBackground(for: .widget) { Color.black }
+        .foregroundStyle(.white)
+    }.configurationDisplayName("Workshop").description("Last saved counts and tracked status.")
+      .supportedFamilies([.systemSmall, .systemMedium])
   }
 }

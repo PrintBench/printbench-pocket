@@ -19,6 +19,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight.Companion.Bold
 import androidx.compose.ui.text.input.*
@@ -26,35 +28,46 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 
-val bench = Color(0xff1fa5c4)
-val green = Color(0xff269e59)
-val orange = Color(0xffdf8911)
+val bench
+    @Composable get() = MaterialTheme.colorScheme.primary
+val rule
+    @Composable get() = MaterialTheme.colorScheme.outlineVariant
+val highlight
+    @Composable get() = MaterialTheme.colorScheme.primaryContainer
+val green
+    @Composable get() = if (LocalDarkTheme.current) Color(0xff63db99) else Color(0xff147344)
+val orange
+    @Composable get() = if (LocalDarkTheme.current) Color(0xffffbe60) else Color(0xff94520a)
+val critical
+    @Composable get() = MaterialTheme.colorScheme.error
 val muted
     @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 val panel
     @Composable get() = MaterialTheme.colorScheme.surface
-val rounded = RoundedCornerShape(16.dp)
+val rounded = RoundedCornerShape(12.dp)
 val wide = Modifier.fillMaxWidth()
+
+@Composable
+fun Modifier.benchPanel() = clip(rounded).background(panel).border(1.dp, rule, rounded)
 
 fun String.pretty() = replace('_', ' ').replaceFirstChar { it.uppercase() }
 
 @Composable fun state(initial: String = "") = rememberSaveable { mutableStateOf(initial) }
 
 @Composable
-fun Mark(size: Int = 32) =
+fun Mark(size: Int = 26) =
     Image(
-        painterResource(R.drawable.icon),
+        painterResource(R.drawable.mark),
         null,
-        Modifier.size(size.dp).clip(RoundedCornerShape(24)),
+        Modifier.size(size.dp),
     )
 
 @Composable
 fun Brand() =
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Mark(38)
-        Spacer(Modifier.width(8.dp))
-        Text("Print", fontSize = 22.sp, fontWeight = Bold)
-        Text("Bench", color = bench, fontSize = 22.sp, fontWeight = Bold)
+        Mark(30)
+        Spacer(Modifier.width(7.dp))
+        Text("PrintBench", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.5).sp)
         Text("  Pocket", color = muted, fontSize = 15.sp)
     }
 
@@ -64,14 +77,21 @@ fun Glyph(icon: ImageVector, label: String, click: () -> Unit) {
 }
 
 @Composable
+fun WorkshopIcon(icon: ImageVector, tint: Color = muted) {
+    val fill = if (tint == muted) MaterialTheme.colorScheme.surfaceVariant else tint.copy(.10f)
+    Icon(icon, null, Modifier.size(38.dp).background(fill, RoundedCornerShape(9.dp)).padding(9.dp), tint)
+}
+
+@Composable
 fun Badge(label: String, tint: Color = bench) {
     Text(
         label.pretty(),
-        Modifier.background(tint.copy(alpha = .12f), CircleShape).padding(9.dp, 4.dp),
+        Modifier.background(if (tint == bench) highlight else tint.copy(.10f), CircleShape)
+            .padding(8.dp, 3.dp),
         color = tint,
         fontSize = 12.sp,
         lineHeight = 15.sp,
-        fontWeight = Bold,
+        fontWeight = FontWeight.Medium,
     )
 }
 
@@ -80,7 +100,9 @@ fun Caption(label: String) {
     if (label.isNotBlank()) Text(label, color = muted, fontSize = 13.sp, lineHeight = 17.sp)
 }
 
-@Composable fun Heading(label: String) = Text(label, fontSize = 17.sp, fontWeight = Bold)
+@Composable
+fun Heading(label: String) =
+    Text(label, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
 
 @Composable
 fun Bar(content: @Composable RowScope.() -> Unit) =
@@ -102,12 +124,12 @@ fun Section(label: String = "", content: @Composable ColumnScope.() -> Unit) {
     if (label.isNotEmpty())
         Text(
             label.uppercase(),
-            Modifier.padding(start = 14.dp, top = 8.dp),
+            Modifier.padding(start = 2.dp, top = 8.dp),
             color = muted,
             fontSize = 13.sp,
         )
     Column(
-        wide.background(panel, rounded).padding(16.dp, 12.dp),
+        wide.benchPanel().padding(16.dp, 14.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
         content = content,
     )
@@ -119,11 +141,11 @@ fun Group(label: String = "", vararg rows: @Composable () -> Unit, first: @Compo
     if (label.isNotEmpty())
         Text(
             label.uppercase(),
-            Modifier.padding(start = 14.dp, top = 8.dp),
+            Modifier.padding(start = 2.dp, top = 8.dp),
             color = muted,
             fontSize = 13.sp,
         )
-    Column(wide.clip(rounded).background(panel)) {
+    Column(wide.benchPanel()) {
         first()
         rows.forEach {
             HorizontalDivider(
@@ -141,8 +163,7 @@ fun Action(label: String, enabled: Boolean = true, danger: Boolean = false, run:
     Text(
         label,
         wide
-            .clip(rounded)
-            .background(panel)
+            .benchPanel()
             .clickable(enabled = enabled, onClick = run)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         color =
@@ -228,8 +249,8 @@ fun searchTerm(value: String, prompt: String, change: (String) -> Unit): String 
         change,
         wide
             .padding(16.dp, 8.dp)
-            .background(muted.copy(alpha = .11f), RoundedCornerShape(12.dp))
-            .padding(10.dp),
+            .benchPanel()
+            .padding(12.dp),
         textStyle = LocalTextStyle.current.copy(color = MaterialTheme.colorScheme.onSurface),
         singleLine = true,
         decorationBox = { inner ->
@@ -294,8 +315,8 @@ class Bench(
     var busy by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
     var confirmation by mutableStateOf<Confirmation?>(null)
-    var tab by mutableIntStateOf(0)
-    val stacks = List(5) { mutableStateListOf<Page>() }
+    var tab by mutableIntStateOf(tabs.size)
+    val stacks = List(tabs.size + 1) { mutableStateListOf<Page>() }
     val stack
         get() = stacks[tab]
 
@@ -382,7 +403,7 @@ fun Bench.Screen(
                     Glyph(Icons.Outlined.ChevronLeft, "Back") { back() }
                 }
             Text(
-                stack.lastOrNull()?.title ?: tabs[tab],
+                stack.lastOrNull()?.title ?: tabs.getOrElse(tab) { "Workshop" },
                 Modifier.fillMaxWidth(.46f),
                 fontWeight = Bold,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -434,6 +455,7 @@ fun Bench.Feed(
     grid: Boolean = false,
     empty: String = "Nothing here yet",
     keep: (Row) -> Boolean = { true },
+    header: (@Composable () -> Unit)? = null,
     item: @Composable (Row) -> Unit,
 ) {
     key(path, query) {
@@ -464,32 +486,38 @@ fun Bench.Feed(
         }
         PullToRefreshBox(loading && rows.isNotEmpty(), { revision++ }) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val count = if (grid) ((maxWidth.value - 18) / 159).toInt().coerceAtLeast(1) else 1
+                val cell = 145 * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val count = if (grid) ((maxWidth.value - 20) / (cell + 12)).toInt().coerceAtLeast(1) else 1
                 val visible =
                     if (loaded != revision && deletedPath != null) {
                         rows.filterNot { "$path/${it.id}" == deletedPath }
                     } else rows
                 val groups = visible.chunked(count)
+                val panels = path in listOf("queue", "filaments", "prints", "printers", "collections", "creators", "tags")
+                val spacing = if (grid) 12.dp else if (panels) 10.dp else 0.dp
                 LazyColumn(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(16.dp, 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (grid) 16.dp else 0.dp),
+                    verticalArrangement = Arrangement.spacedBy(spacing),
                 ) {
+                    if (header != null && visible.isNotEmpty()) item { header() }
                     items(groups.size, key = { groups[it].first().id }) { index ->
-                        val grouped =
-                            path in listOf("queue", "filaments", "prints", "printers") ||
-                                path.endsWith("/spools")
+                        val grouped = path.endsWith("/spools")
                         val top = if (index == 0) 16.dp else 0.dp
                         val bottom = if (index == groups.lastIndex) 16.dp else 0.dp
                         val shape = RoundedCornerShape(top, top, bottom, bottom)
-                        Column(if (grouped) wide.clip(shape).background(panel) else wide) {
+                        Column(when {
+                            panels -> wide.benchPanel()
+                            grouped -> wide.clip(shape).background(panel)
+                            else -> wide
+                        }) {
                             if (grouped && index > 0)
                                 HorizontalDivider(
                                     Modifier.padding(start = 16.dp),
                                     thickness = .5.dp,
                                     color = muted.copy(.23f),
                                 )
-                            Row(wide, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Row(wide, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 repeat(count) { i ->
                                     Box(Modifier.weight(1f)) {
                                         groups[index].getOrNull(i)?.let { key(it.id) { item(it) } }

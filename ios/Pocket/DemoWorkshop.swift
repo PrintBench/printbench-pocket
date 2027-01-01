@@ -103,7 +103,7 @@
         ])
         spools.append([
           "id": "s\(i)", "filamentId": "f\(i)", "nominalWeight": 1000, "remaining": Double(weight),
-          "lowStock": weight < 150, "location": "Dry box \(i+1)", "label": name + " · 01",
+          "lowStockThreshold": 150.0, "lowStock": weight <= 150, "location": "Dry box \(i+1)", "label": name + " · 01",
         ])
         changes["s\(i)"] = [
           ["id": "initial", "amount": weight - 1000, "reason": "Stock check", "at": Self.date(-2)]
@@ -125,8 +125,11 @@
         prints.append([
           "id": "r\(i)", "modelPublicId": library[i].0, "status": status,
           "createdAt": Self.date(-i),
+          "printerId": "p\(i % 2)",
           "printerName": i % 2 == 0 ? "Studio MK4S" : "Voron 2.4", "durationMinutes": 35 + i * 26,
           "filamentUsed": Double(24 + i * 13),
+          "filamentUsage": [["spoolId": "s\(i)", "grams": Double(24 + i * 13)] as Row],
+          "settings": ["material": filaments[i]["material"]!, "layerHeightMm": 0.2] as Row,
         ])
       }
     }
@@ -285,6 +288,15 @@
       case "libraries": return list(libraries)
       case "maintenance": return list(try maintenance())
       case "collections": return list(groups)
+      case "creators":
+        var seen = Set<String>()
+        let creators = models.compactMap { $0["creator"] as? [String: String] }
+          .filter { seen.insert($0["id"] ?? "").inserted }
+          .sorted { ($0["name"] ?? "") < ($1["name"] ?? "") }
+        return list(creators)
+      case "tags":
+        let tags = Set(models.flatMap { $0["tags"] as? [String] ?? [] })
+        return list(tags.sorted().map { ["id": $0, "name": $0] })
       case "filament-catalog":
         let q = (query["q"] ?? "").lowercased().split(separator: " ")
         let products: [Row] = [
@@ -321,6 +333,9 @@
               {
                 return false
               }
+              if let tag = query["tagId"], !(row["tags"] as? [String] ?? []).contains(tag) {
+                return false
+              }
               if let group = query["collectionId"] {
                 return (row["collections"] as? [Row] ?? []).contains {
                   $0["id"] as? String == group
@@ -336,6 +351,20 @@
           row["printCount"] = prints.filter { $0["modelPublicId"] as? String == id }.count
           return row
         }
+      case "search" where id == "quick":
+        var hits = [Row]()
+        let term = query["q"] ?? ""
+        for (kind, path) in [("model", "models"), ("creator", "creators"), ("tag", "tags"), ("collection", "collections")] {
+          let entries = try read(path, "", path, [:])["data"] as? [Row] ?? []
+          for entry in entries {
+            guard let name = entry["name"] as? String, name.localizedCaseInsensitiveContains(term),
+              let key = entry["publicId"] ?? entry["id"] else { continue }
+            var hit: Row = ["kind": kind, "label": name, "id": key]
+            if kind == "model" { hit["publicId"] = key }
+            hits.append(hit)
+          }
+        }
+        return list(Array(hits.prefix(12)))
       case "search":
         return list(
           models.filter { row in
@@ -351,7 +380,22 @@
         return list(names.map { ["id": $0, "name": $0] })
       case "queue" where id == "printers": return list(printers)
       case "queue", "prints":
-        let rows = area == "queue" ? requests : prints
+        let rows = area == "queue" ? requests : prints.filter { row in
+          (query["modelPublicId"].map { $0 == row["modelPublicId"] as? String } ?? true)
+            && (query["printerId"].map { $0 == row["printerId"] as? String } ?? true)
+        }
+        if area == "prints", id == "stats" {
+          let successes = rows.filter { $0["status"] as? String == "success" }.count
+          let failures = rows.filter { $0["status"] as? String == "failed" }.count
+          let settled = successes + failures
+          let rate = settled > 0 ? Double(successes) / Double(settled) : nil
+          return [
+            "total": rows.count, "successes": successes, "failures": failures,
+            "successRate": rate as Any? ?? NSNull(),
+            "totalFilament": rows.reduce(0.0) { $0 + (($1["filamentUsed"] as? NSNumber)?.doubleValue ?? 0) },
+            "totalDurationMinutes": rows.reduce(0) { $0 + (($1["durationMinutes"] as? NSNumber)?.intValue ?? 0) },
+          ]
+        }
         if !id.isEmpty { return linked(try one(rows)) }
         let statuses = query["status"]?.components(separatedBy: ",")
         return list(
@@ -360,16 +404,29 @@
               && (query["due"].map { $0 == due(row) } ?? true)
           }.map(linked))
       case "filaments":
-        if route == "spools" { return list(spools.filter { $0["filamentId"] as? String == id }) }
+        let active = spools.filter { $0["archived"] as? Bool != true }
+        if route == "spools" { return list(active.filter { $0["filamentId"] as? String == id }) }
         return list(
           filaments.filter { $0["archived"] as? Bool != true }.map { row in
             var item = row
-            let stock = spools.filter { $0["filamentId"] as? String == row["id"] as? String }
+            let stock = active.filter { $0["filamentId"] as? String == row["id"] as? String }
             item["spoolCount"] = stock.count
             item["remaining"] = stock.reduce(0.0) { $0 + ($1["remaining"] as? Double ?? 0) }
             return item
           })
-      case "spools": return ["spool": try one(spools), "changes": changes[id] ?? []]
+      case "spools":
+        let uses = prints.compactMap { run -> Row? in
+          guard let lines = run["filamentUsage"] as? [Row],
+            let line = lines.first(where: { $0["spoolId"] as? String == id }),
+            let model = model(run)
+          else { return nil }
+          var use = run
+          use["model"] = model
+          use["grams"] = line["grams"]
+          use["at"] = (run["startedAt"] as? String) ?? run["createdAt"]
+          return use
+        }
+        return ["spool": try one(spools), "changes": changes[id] ?? [], "prints": uses]
       case "printers":
         if route == "status", let state = states[id] {
           return ["online": state != "Offline", "state": state, "version": "Demo firmware"]
@@ -403,7 +460,7 @@
         let old = spools[i]["remaining"] as? Double
       else { throw Failure("Unknown spool.") }
       spools[i]["remaining"] = weight
-      spools[i]["lowStock"] = weight < 150
+      spools[i]["lowStock"] = weight <= (spools[i]["lowStockThreshold"] as? Double ?? 150)
       changes[id, default: []].insert(
         ["id": UUID().uuidString, "at": Self.date(), "amount": weight - old, "reason": reason],
         at: 0)
@@ -485,6 +542,9 @@
       case "prints":
         let old = prints.first { $0["id"] as? String == id } ?? [:]
         var update = body
+        if let name = body["printerName"] {
+          update["printerId"] = printers.first { $0["name"] as? String == name as? String }?["id"] ?? NSNull()
+        }
         if let settings = body["settings"] as? Row {
           update["settings"] = (old["settings"] as? Row ?? [:]).merging(settings) { _, new in new }
         }
@@ -515,10 +575,23 @@
         if route == "spools", let full = body["nominalWeight"] as? Double {
           let weight = body["remaining"] as? Double ?? full
           try save(
-            &spools, defaults: ["filamentId": id, "remaining": weight, "lowStock": weight < 150],
+            &spools, defaults: ["filamentId": id, "remaining": weight, "lowStockThreshold": 150.0,
+              "lowStock": weight <= (body["lowStockThreshold"] as? Double ?? 150)],
             body: body)
         } else {
           try save(&filaments, body: body)
+        }
+      case "spools" where method == "DELETE" || method == "PATCH":
+        guard let index = spools.firstIndex(where: { $0["id"] as? String == id }) else {
+          throw Failure("Unknown spool.")
+        }
+        if method == "DELETE" {
+          spools[index]["archived"] = true
+        } else {
+          try save(&spools, body: body)
+          let current = spools[index]
+          spools[index]["lowStock"] = (current["remaining"] as? Double ?? 0)
+            <= (current["lowStockThreshold"] as? Double ?? 150)
         }
       case "spools":
         guard let weight = body["remaining"] as? Double else { throw Failure("Enter a weight.") }

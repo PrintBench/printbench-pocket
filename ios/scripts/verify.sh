@@ -25,6 +25,11 @@ for config in Debug Release; do
     echo "$config: expected extension identifier $identifier.live" >&2
     exit 1
   fi
+  share="$app/PlugIns/PocketShare.appex"
+  for key in CFBundleShortVersionString CFBundleVersion; do
+    [[ "$(value "$app" "$key")" == "$(value "$share" "$key")" ]] || exit 1
+  done
+  [[ "$(value "$share" CFBundleIdentifier)" == "$identifier.share" ]] || exit 1
   if [[ "$config" == Debug ]]; then
     if [[ ! -d "$app/DemoArt" ]]; then
       echo 'Debug is missing the demo gallery' >&2

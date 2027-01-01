@@ -1,5 +1,20 @@
 {
   "shared": [
+    "Share MakerWorld and Thingiverse links to Pocket and review the destination before importing.",
+    "Upload files, check indexing and save or share individual files and model ZIPs.",
+    "Use Home Screen shortcuts to search, log prints, create requests, add filament or import models.",
+    "See workshop counts and tracked status in a Home Screen widget that hides data when App lock is enabled.",
+    "Opt in to browse recent models, thumbnails, queue and stock offline and clear them on disconnect.",
+    "Open on a workshop dashboard with active prints, overdue requests, maintenance and low stock.",
+    "Search models, creators, tags and collections together and browse print history by printer.",
+    "Prepare a new request or print log from a saved print without sending a job.",
+    "Set spool costs, empty weights and low-stock thresholds, inspect per-print usage and archive individual spools.",
+    "Update a spool’s label, location and notes without changing its recorded weight.",
+    "Review print totals, filter by outcome and open a model’s print history from Details.",
+    "Browse creators and tags from Collections and remove a model from a collection without deleting its files.",
+    "Choose Light, Dark or System in Connection to set Pocket’s appearance on this device.",
+    "Turn on App lock in Connection to protect Pocket with device biometrics or your screen lock.",
+    "Browse a redesigned model gallery, see printer status at a glance and review queue, stock and print details in light or dark mode.",
     "Attach photos to a saved print and view them in Pocket without signing in again on supported servers.",
     "Record notes, ratings, timing, filament and slicer settings, and usage across multiple spools."
   ],

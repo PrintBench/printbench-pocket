@@ -10,6 +10,7 @@ enum Tracking {
     }?.attributes
   }
   static func stop(demo: Bool = false) async {
+    if !demo, Credentials.load() != nil { DeviceData().widget("status", nil) }
     for activity in Live.activities where (activity.attributes.demo == true) == demo {
       await activity.end(nil, dismissalPolicy: .immediate)
     }
@@ -37,6 +38,7 @@ enum Tracking {
   static func refresh(_ live: Live, api: API) async throws -> Bool {
     let (state, finished) = try await status(live.attributes, api: api)
     try Task.checkCancellation()
+    api.widget("status", state)
     let update = content(state)
     if finished {
       await live.end(update, dismissalPolicy: .after(.now.addingTimeInterval(120)))
@@ -58,6 +60,7 @@ extension Bench {
     tracking = nil
     _ = try Tracking.Live.request(
       attributes: target, content: Tracking.content(state), pushType: nil)
+    api.widget("status", state)
     tracking = target
   }
   func monitor() async {

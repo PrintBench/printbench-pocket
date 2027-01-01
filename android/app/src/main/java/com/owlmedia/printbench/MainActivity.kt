@@ -1,6 +1,11 @@
 package com.owlmedia.printbench
 
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
 import androidx.activity.enableEdgeToEdge
@@ -31,43 +36,138 @@ val tabs = listOf("Models", "Queue", "Filaments", "Prints", "Printers")
 val areas = listOf("model", "queue", "filament", "print", "printer")
 private val icons =
     with(Icons.Outlined) {
-        listOf(GridView, Icons.AutoMirrored.Outlined.ListAlt, Grain, History, Print)
+        listOf(ViewInAr, Icons.AutoMirrored.Outlined.ListAlt, Album, History, Print)
     }
 
+internal val LocalAppLocked = compositionLocalOf { false }
+private val LocalAppLock = staticCompositionLocalOf<AppLock> { error("Missing app lock") }
+
+private enum class Appearance { System, Light, Dark }
+
+private class AppearanceSettings(context: Context) {
+    private val prefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+    var mode by mutableStateOf(
+        Appearance.entries.find { it.name == prefs.getString("mode", null) } ?: Appearance.System
+    )
+        private set
+
+    fun select(value: Appearance) {
+        mode = value
+        prefs.edit().putString("mode", value.name).apply()
+    }
+}
+
+private val LocalAppearance = staticCompositionLocalOf<AppearanceSettings> { error("Missing appearance") }
+internal val LocalDarkTheme = compositionLocalOf { false }
+
 class MainActivity : ComponentActivity() {
+    private lateinit var lock: AppLock
+    private var pending by mutableStateOf<String?>(null)
+
+    private fun receive(value: Intent) {
+        pending = when (value.action) {
+            Intent.ACTION_SEND -> modelLink(value.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()) ?: "invalid"
+            "queue", "filament", "import", "search" -> value.action
+            else -> null
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receive(intent)
+    }
+
+    private fun shortcuts() {
+        val manager = getSystemService(ShortcutManager::class.java) ?: return
+        val options = listOf("search" to "Search or log print", "queue" to "New request",
+            "filament" to "Add filament", "import" to "Import model")
+        if (manager.dynamicShortcuts.map { it.id }.toSet() ==
+            options.take(manager.maxShortcutCountPerActivity).map { it.first }.toSet()) return
+        manager.dynamicShortcuts = options.take(manager.maxShortcutCountPerActivity).mapIndexed { rank, (key, label) ->
+            ShortcutInfo.Builder(this, key).setShortLabel(label).setRank(rank)
+                .setIntent(Intent(this, MainActivity::class.java).setAction(key)).build()
+        }
+    }
+
+    override fun onStop() {
+        lock.background()
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContent { Pocket() }
+        if (savedInstanceState == null) receive(intent)
+        try { shortcuts() } catch (_: IllegalStateException) { /* Launcher unavailable before unlock. */ }
+        val appearance = AppearanceSettings(this)
+        lock = AppLock(this)
+        setContent {
+            val dark = when (appearance.mode) {
+                Appearance.System -> isSystemInDarkTheme()
+                Appearance.Light -> false
+                Appearance.Dark -> true
+            }
+            LaunchedEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(0, 0) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(0xe6ffffff.toInt(), 0x801b1b1b.toInt()) { dark },
+                )
+            }
+            CompositionLocalProvider(
+                LocalAppLock provides lock,
+                LocalAppLocked provides lock.locked,
+                LocalAppearance provides appearance,
+                LocalDarkTheme provides dark,
+            ) {
+                Pocket(pending) { pending = null }
+            }
+        }
     }
 }
 
 @Composable
-fun Pocket() {
+fun Pocket(action: String? = null, consumed: () -> Unit = {}) {
     val context = LocalContext.current.applicationContext
     val vault = remember { Vault(context) }
     var session by remember { mutableStateOf<Pair<Api, Row>?>(demoSession(context)) }
     val colors =
-        if (isSystemInDarkTheme())
+        if (LocalDarkTheme.current)
             darkColorScheme(
-                primary = bench,
-                background = Color.Black,
-                surface = Color(0xff1c1c1e),
-                onSurfaceVariant = Color(0xffacacb1),
+                primary = Color(0xff33d4ec),
+                primaryContainer = Color(0xff0c333c),
+                onPrimary = Color(0xff0c1118),
+                background = Color(0xff0c1118),
+                surface = Color(0xff141a22),
+                surfaceVariant = Color(0xff202833),
+                onSurface = Color(0xfff0f3f7),
+                onBackground = Color(0xfff0f3f7),
+                onSurfaceVariant = Color(0xffa4acb6),
+                outlineVariant = Color(0xff29303a),
+                error = Color(0xffff8892),
             )
         else
             lightColorScheme(
-                primary = bench,
-                background = Color(0xfff2f2f7),
+                primary = Color(0xff007b94),
+                primaryContainer = Color(0xffdbf4fc),
+                background = Color(0xfff8f9fa),
                 surface = Color.White,
-                onSurfaceVariant = Color(0xff67676d),
+                surfaceVariant = Color(0xfff2f4f6),
+                onSurface = Color(0xff1b2026),
+                onBackground = Color(0xff1b2026),
+                onSurfaceVariant = Color(0xff626c78),
+                outlineVariant = Color(0xffdce1e6),
+                error = Color(0xffbe3041),
             )
     MaterialTheme(colorScheme = colors) {
-        Surface(Modifier.fillMaxSize(), color = if (session == null) panel else colors.background) {
+        Surface(Modifier.fillMaxSize(), color = colors.background) {
             Box(
                 Modifier.safeDrawingPadding().imePadding(),
                 contentAlignment = Alignment.TopCenter,
             ) {
+                val lock = LocalAppLock.current
+                if (!lock.hasOpened) {
+                    LockedScreen(lock)
+                    return@Box
+                }
                 val active = session
                 if (active == null) Connect(vault) { session = it }
                 else {
@@ -84,9 +184,43 @@ fun Pocket() {
                             }
                         }
                     b.Dashboard()
+                    LaunchedEffect(action, lock.locked, b) {
+                        if (action != null && !lock.locked) {
+                            b.launchDestination(action)
+                            consumed()
+                        }
+                    }
+                }
+                // Keep editors and photo picker callbacks alive behind a modal window.
+                if (lock.locked) {
+                    androidx.compose.ui.window.Dialog(
+                        onDismissRequest = {},
+                        properties = androidx.compose.ui.window.DialogProperties(
+                            usePlatformDefaultWidth = false,
+                            dismissOnBackPress = false,
+                            dismissOnClickOutside = false,
+                        ),
+                    ) {
+                        Surface(Modifier.fillMaxSize(), color = colors.background) { LockedScreen(lock) }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LockedScreen(lock: AppLock) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+    ) {
+        Brand()
+        Icon(Icons.Outlined.Lock, null, Modifier.size(40.dp), tint = bench)
+        Text("Pocket is locked", style = MaterialTheme.typography.titleLarge)
+        lock.message?.let { Text(it) }
+        Button(onClick = lock::unlock, enabled = !lock.checking) { Text("Unlock") }
     }
 }
 
@@ -106,15 +240,19 @@ fun Bench.Dashboard() {
         onPauseOrDispose { job.cancel() }
     }
     LifecycleResumeEffect(revision) {
-        val job = scope.launch { loadMaintenance() }
+        val job = scope.launch {
+            loadMaintenance()
+            try { saveOffline() } catch (_: Exception) { ensureActive() }
+        }
         onPauseOrDispose { job.cancel() }
     }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
             holder.SaveableStateProvider(page?.hashCode() ?: "tab-$tab") {
-                val permission = areas[tab] + ":read"
+                val permission = areas.getOrNull(tab)?.let { "$it:read" }
                 when {
                     page != null -> page.body(this@Dashboard)
+                    permission == null -> WorkshopOverview()
                     !can(permission) ->
                         Screen {
                             Form {
@@ -130,27 +268,33 @@ fun Bench.Dashboard() {
                 }
             }
         }
+        HorizontalDivider(color = rule)
         Row(
-            wide.background(panel).padding(vertical = 4.dp),
+            wide.background(panel).padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEachIndexed { i, title ->
                 val color = if (tab == i) bench else muted
                 Column(
                     Modifier.weight(1f)
+                        .padding(horizontal = 2.dp)
+                        .clip(rounded)
+                        .background(if (tab == i) highlight else Color.Transparent)
                         .semantics { selected = tab == i }
                         .clickable { if (tab == i) stack.clear() else tab = i }
                         .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     BadgedBox({ if (i == tabs.lastIndex) MaintenanceCount() }) {
-                        Icon(icons[i], null, Modifier.size(25.dp), tint = color)
+                        Icon(icons[i], null, Modifier.size(23.dp), tint = color)
                     }
+                    Spacer(Modifier.height(3.dp))
                     Text(title, color = color, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 1)
                 }
             }
         }
     }
+    if (LocalAppLocked.current) return
     if (busy)
         androidx.compose.ui.window.Dialog({}) {
             Surface(shape = rounded) { CircularProgressIndicator(Modifier.padding(24.dp)) }
@@ -181,19 +325,61 @@ fun Bench.Dashboard() {
 }
 
 @Composable
+private fun AppLockSettings(setup: Boolean = false) {
+    Section {
+        if (setup) Heading("Protect Pocket on this device?")
+        val lock = LocalAppLock.current
+        Row(wide, verticalAlignment = Alignment.CenterVertically) {
+            Text("App lock", Modifier.weight(1f))
+            Switch(
+                checked = lock.enabled,
+                onCheckedChange = lock::change,
+                enabled = !lock.checking,
+                modifier = Modifier.semantics { contentDescription = "App lock" },
+            )
+        }
+        Caption("Require biometrics or your screen lock when you open or return to Pocket. Print notifications stay visible.")
+        lock.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+@Composable
 fun Bench.Account() {
     val context = LocalContext.current
     Screen {
         Form {
             Section {
                 Brand()
-                Text(user)
+                Bar {
+                    Icon(Icons.Outlined.AccountCircle, null, tint = muted)
+                    Text(user)
+                }
                 Caption(
                     if (api.demo)
                         "Demo workshop · Changes reset when you relaunch. No server or printer is connected."
                     else api.server
                 )
             }
+            if (tab != tabs.size) Action("Workshop dashboard") {
+                back()
+                tab = tabs.size
+                stack.clear()
+            }
+            api.device?.let { OfflineSettings(it) }
+            Section("Appearance") {
+                val appearance = LocalAppearance.current
+                SingleChoiceSegmentedButtonRow(wide) {
+                    Appearance.entries.forEachIndexed { index, mode ->
+                        SegmentedButton(
+                            selected = appearance.mode == mode,
+                            onClick = { appearance.select(mode) },
+                            shape = SegmentedButtonDefaults.itemShape(index, Appearance.entries.size),
+                            icon = {},
+                        ) { Text(mode.name) }
+                    }
+                }
+            }
+            AppLockSettings()
             tracker.target?.let {
                 Section("Live notification") {
                     Text(it.name)
@@ -201,8 +387,13 @@ fun Bench.Account() {
                 }
             }
             Section("Token access") {
-                scopes.forEach {
-                    Text(it, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    scopes.forEach {
+                        Text(it, Modifier.background(muted.copy(.1f), CircleShape).padding(8.dp, 3.dp),
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            fontSize = 12.sp, lineHeight = 16.sp, color = muted)
+                    }
                 }
             }
             Action(if (api.demo) "Set up my server" else "Disconnect", danger = !api.demo) {
@@ -223,6 +414,8 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
     var token by remember { mutableStateOf("") }
     var verified by remember { mutableStateOf<Pair<Remote, Row>?>(null) }
     val context = LocalContext.current
+    var browsing by remember { mutableStateOf(false) }
+    var unavailable by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf<Remote?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(true) }
@@ -238,7 +431,11 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
         step = to
     }
     suspend fun verify(api: Remote, restore: Boolean) {
-        val me = api.call("me")
+        unavailable = false
+        val me = try { api.call("me") } catch (e: java.io.IOException) {
+            unavailable = restore
+            throw e
+        }
         me.getJSONObject("user").getString("name")
         me.getJSONObject("token").getJSONArray("scopes")
         verified = api to me
@@ -267,6 +464,14 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
                 verify(it, true)
             }
         }
+    }
+    if (browsing) {
+        BackHandler { browsing = false }
+        Column {
+            TextButton({ browsing = false }) { Text("Back to connection") }
+            saved?.storage?.let { SavedWorkshop(it) }
+        }
+        return
     }
     BackHandler(step > 0 || busy) { if (!busy) move(step - 1) }
     Column(Modifier.widthIn(max = 550.dp).fillMaxSize().padding(horizontal = 24.dp)) {
@@ -309,8 +514,8 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
                         "Connect your account",
                         "You’re connected",
                     )[step],
-                    fontSize = 34.sp,
-                    lineHeight = 39.sp,
+                    fontSize = 32.sp,
+                    lineHeight = 37.sp,
                     letterSpacing = (-.8).sp,
                     fontWeight = Bold,
                 )
@@ -326,20 +531,24 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
                 )
                 when (step) {
                     0 -> {
-                        Heading("What you’ll need")
-                        Bar {
-                            Icon(Icons.Outlined.Dns, null, tint = bench)
-                            Text("Your PrintBench server address")
-                        }
-                        Bar {
-                            Icon(Icons.Outlined.Key, null, tint = bench)
-                            Text("A personal API token")
+                        Section {
+                            Heading("What you’ll need")
+                            Bar {
+                                WorkshopIcon(Icons.Outlined.Dns, bench)
+                                Text("Your PrintBench server address", fontSize = 15.sp)
+                            }
+                            Bar {
+                                WorkshopIcon(Icons.Outlined.Key, bench)
+                                Text("A personal API token", fontSize = 15.sp)
+                            }
                         }
                     }
                     1 -> {
                         Field("Server address", address, !busy) { address = it }
                         Caption("Use HTTPS. Connect to the same Wi-Fi or VPN as your server.")
                         saved?.let {
+                            if (unavailable && it.storage?.enabled == true)
+                                Action("Browse saved data", !busy) { browsing = true }
                             Action("Retry saved server", !busy) { attempt { verify(it, true) } }
                             Action("Forget saved connection", !busy, true) {
                                 attempt {
@@ -365,6 +574,7 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
                         }
                     }
                     3 -> {
+                        AppLockSettings(setup = true)
                         Heading("Available in Pocket")
                         val scopes = verified!!.second.getJSONObject("token").words("scopes")
                         areas.forEachIndexed { i, area ->
@@ -391,8 +601,8 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
                 .padding(vertical = 12.dp)
                 .heightIn(min = 55.dp)
                 .clip(rounded)
-                .background(Brush.horizontalGradient(listOf(Color(0xff0563c2), Color(0xff007d87))))
-                .clickable(!busy) {
+                .background(bench)
+                .clickable(!busy && !LocalAppLock.current.checking) {
                     attempt {
                         when (step) {
                             0 -> move(1)
@@ -416,7 +626,7 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
                 else
                     listOf("Get started", "Continue", "Verify connection", "Open PrintBench")[
                         step] + "  →",
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onPrimary,
                 fontWeight = Bold,
             )
         }
@@ -424,7 +634,7 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
             Caption("Token protected by Android Keystore")
         }
     }
-    if (help)
+    if (help && !LocalAppLocked.current)
         AlertDialog(
             { help = false },
             title = { Text("Create a token") },
@@ -439,14 +649,14 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
 
 @Composable
 private fun Plate() {
-    Box(wide.aspectRatio(1.41f).clip(RoundedCornerShape(24.dp))) {
+    val colors = if (LocalDarkTheme.current) listOf(Color(0xff192733), Color(0xff112028))
+        else listOf(Color(0xfff2f6f7), Color(0xffd7e7e9))
+    val grid = muted.copy(.38f)
+    val plateFill = panel.copy(.42f)
+    val edge = bench.copy(.7f)
+    Box(wide.aspectRatio(1.65f).benchPanel()) {
         Canvas(Modifier.fillMaxSize()) {
-            drawRect(
-                Brush.radialGradient(
-                    listOf(Color(0xff0a4a5e), Color(0xff09121d)),
-                    radius = 200.dp.toPx(),
-                )
-            )
+            drawRect(Brush.verticalGradient(colors))
             fun point(x: Float, y: Float) =
                 Offset(
                     size.width * (.5f + (x - y) * .215f),
@@ -454,8 +664,8 @@ private fun Plate() {
                 )
             for (i in -16..16) {
                 val t = i / 8f
-                drawLine(Color.Cyan.copy(.2f), point(t, -2f), point(t, 2f), .6.dp.toPx())
-                drawLine(Color.Cyan.copy(.2f), point(-2f, t), point(2f, t), .6.dp.toPx())
+                drawLine(grid, point(t, -2f), point(t, 2f), .6.dp.toPx())
+                drawLine(grid, point(-2f, t), point(2f, t), .6.dp.toPx())
             }
             val plate =
                 Path().apply {
@@ -465,17 +675,39 @@ private fun Plate() {
                         }
                     close()
                 }
-            drawPath(plate, Color.Cyan.copy(.08f))
+            drawPath(plate, plateFill)
             drawPath(
                 plate,
-                Color.Cyan.copy(.6f),
+                edge,
                 style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()),
             )
         }
         Image(
             painterResource(R.drawable.vase),
             null,
-            Modifier.align(Alignment.TopCenter).fillMaxHeight(.87f),
+            Modifier.align(Alignment.Center).fillMaxHeight(.81f).offset(y = (-6).dp),
         )
+    }
+}
+
+internal fun modelLink(text: String): String? =
+    Regex("""https?://[^\s<>"]+""", RegexOption.IGNORE_CASE).findAll(text.take(8192))
+        .mapNotNull { runCatching { java.net.URI(it.value.trimEnd('.', ',', ')')) }.getOrNull() }
+        .firstOrNull { uri ->
+            val host = uri.host?.lowercase() ?: return@firstOrNull false
+            uri.userInfo == null && listOf("makerworld.com", "thingiverse.com").any {
+                host == it || host.endsWith(".$it")
+            }
+        }?.toString()
+
+internal fun Bench.launchDestination(action: String) {
+    when {
+        action == "invalid" -> message = "Share a MakerWorld or Thingiverse model link."
+        action == "queue" && can("queue:write") -> open("New request") { RequestEditor() }
+        action == "filament" && can("filament:write") -> open("Add filament") { FilamentEditor() }
+        action == "search" && can("model:read") -> open("Search or log print") { Models() }
+        action == "import" || action.startsWith("http", true) ->
+            open("Import model") { Transfer(null, if (action == "import") "" else action) }
+        else -> message = "Your token doesn’t have access to this action."
     }
 }

@@ -14,7 +14,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight.Companion.Bold
 import androidx.compose.ui.unit.*
@@ -30,7 +34,7 @@ import kotlinx.coroutines.*
 @Composable
 fun LinkRow(click: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Row(
-        wide.background(panel).clickable(onClick = click).padding(16.dp, 15.dp),
+        wide.background(panel).clickable(onClick = click).padding(14.dp, 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
@@ -58,9 +62,9 @@ fun requestStatus(status: String) =
 private fun requestTint(status: String) =
     when (status) {
         "done" -> green
-        "failed" -> Color.Red
+        "failed" -> critical
         "reprint" -> orange
-        "cancelled" -> muted
+        "cancelled", "requested" -> muted
         else -> bench
     }
 
@@ -105,9 +109,9 @@ suspend fun Api.queueSupport(choices: Boolean = false): QueueSupport {
 }
 
 @Composable
-fun Bench.Queue() {
+fun Bench.Queue(initialFocus: String = "Open") {
     val edit = can("queue:write")
-    var focus by state("Open")
+    var focus by state(initialFocus)
     var support by remember { mutableStateOf<QueueSupport?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(revision) {
@@ -156,10 +160,15 @@ fun Bench.Queue() {
             return@Screen
         }
         if (known.current)
-            Row(wide.padding(16.dp, 0.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                wide.padding(16.dp, 0.dp),
+                maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.25f) 2 else 4,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 val stats = known.stats
                 Stat("Open requests", "Open", stats.optInt("open"), focus) { focus = it }
-                Stat("Overdue", "Overdue", stats.optInt("overdue"), focus, Color.Red) { focus = it }
+                Stat("Overdue", "Overdue", stats.optInt("overdue"), focus, critical) { focus = it }
                 Stat("Due soon", "Due soon", stats.optInt("dueSoon"), focus, orange) { focus = it }
                 Stat("Printing now", "Printing", stats.optInt("printing"), focus) { focus = it }
             }
@@ -179,19 +188,10 @@ fun Bench.Queue() {
         Feed("queue", query) { q ->
             Swipe(edit, { remove("queue/${q.id}", q.str("title"), false) }) {
                 LinkRow({ open("Request") { RequestEditor(q) } }) {
-                    Caption(q.str("reference"))
-                    Heading(q.str("title"))
                     Bar {
-                        val status = q.str("status")
-                        Badge(requestStatus(status), requestTint(status))
-                        if (q.overdue()) Badge("Overdue", Color.Red)
-                        if (q.str("priority") != "normal")
-                            Badge(
-                                q.str("priority"),
-                                if (q.str("priority") == "high") orange else muted,
-                            )
-                        Spacer(Modifier.weight(1f))
-                        Text("×${q.optInt("quantity")}")
+                        Text(q.str("title"), Modifier.weight(1f), fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold)
+                        Text("×${q.optInt("quantity")}", color = muted, fontSize = 15.sp)
                     }
                     Caption(
                         listOfNotNull(
@@ -202,6 +202,20 @@ fun Bench.Queue() {
                             )
                             .joinToString(" · ")
                     )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (q.str("reference").isNotBlank())
+                            Text(q.str("reference"), color = muted, fontSize = 12.sp,
+                                lineHeight = 21.sp, fontFamily = FontFamily.Monospace)
+                        val status = q.str("status")
+                        Badge(requestStatus(status), requestTint(status))
+                        if (q.overdue()) Badge("Overdue", critical)
+                        if (q.str("priority") != "normal")
+                            Badge(
+                                q.str("priority"),
+                                if (q.str("priority") == "high") orange else muted,
+                            )
+                    }
                 }
             }
         }
@@ -222,8 +236,8 @@ private fun RowScope.Stat(
     Column(
         Modifier.weight(1f)
             .clip(shape)
-            .background(panel)
-            .then(if (selected) Modifier.border(1.5.dp, bench, shape) else Modifier)
+            .background(if (selected) highlight else panel)
+            .border(1.dp, if (selected) bench else rule, shape)
             .clickable { select(label) }
             .clearAndSetSemantics {
                 contentDescription = "$description: $count"
@@ -239,23 +253,27 @@ private fun RowScope.Stat(
     ) {
         Text(
             "$count",
-            color = if (count > 0) alert else Color.Unspecified,
+            color = when {
+                count > 0 && alert != Color.Unspecified -> alert
+                selected -> bench
+                else -> Color.Unspecified
+            },
             fontSize = 20.sp,
             fontWeight = Bold,
         )
-        Text(label, color = muted, fontSize = 12.sp, maxLines = 1)
+        Text(label, color = if (selected) bench else muted, fontSize = 12.sp, lineHeight = 16.sp)
     }
 }
 
 @Composable
-fun Bench.RequestEditor(q: Row? = null, model: Row? = null) = Screen {
+fun Bench.RequestEditor(q: Row? = null, model: Row? = null, template: Row? = null) = Screen {
     val edit = can("queue:write")
     val context = LocalContext.current
     var title by state(q.str("title", model.str("name")))
     var person by state(q.str("requestedBy"))
     var quantity by rememberSaveable { mutableIntStateOf(q?.optInt("quantity", 1) ?: 1) }
     var priority by state(q.str("priority", "normal"))
-    var material by state(q.str("material"))
+    var material by state(q.str("material", template?.optJSONObject("settings").str("material")))
     var notes by state(q.str("notes"))
     var status by state(q.str("status", "requested"))
     var due by state(q.dueDate()?.toString().orEmpty())
@@ -269,15 +287,22 @@ fun Bench.RequestEditor(q: Row? = null, model: Row? = null) = Screen {
     var modelName by state(linked?.name ?: model?.name.orEmpty())
     var choosingModel by rememberSaveable { mutableStateOf(false) }
     var support by remember { mutableStateOf<QueueSupport?>(null) }
+    var suggested by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        if (!can("queue:read")) return@LaunchedEffect
         try {
             support = api.queueSupport(choices = true)
+            val previous = template.str("printerId")
+            if (!suggested && support?.printers?.any { it.id == previous } == true) {
+                printer = previous
+                suggested = true
+            }
         } catch (e: Exception) {
             // The form works without these. It only loses the suggestions and printer list.
             ensureActive()
         }
     }
-    if (choosingModel) {
+    if (choosingModel && !LocalAppLocked.current) {
         QueueModelPicker(cancel = { choosingModel = false }) { selected ->
             if (title.isBlank() || title == modelName) title = selected.name
             modelId = selected.id
@@ -438,25 +463,87 @@ private fun Bench.QueueModelPicker(cancel: () -> Unit, select: (Row) -> Unit) {
 }
 
 @Composable
-fun Bench.Prints() = Screen {
-    Feed("prints") { run ->
-        LinkRow({ open("Print details") { PrintEditor(run) } }) {
-            Heading(run.optJSONObject("model").str("name", "Unknown model"))
-            Bar {
-                val status = run.str("status")
-                Badge(
-                    status,
-                    when (status) {
-                        "success" -> green
-                        "failed" -> Color.Red
-                        else -> bench
-                    },
-                )
-                Spacer(Modifier.weight(1f))
-                Caption(run.str("createdAt").take(10))
-            }
-            if (run.str("printerName").isNotBlank()) Text(run.str("printerName"), fontSize = 15.sp)
+fun Bench.Prints(modelId: String? = null, printerId: String? = null, initial: String = "all prints") = Screen {
+    var outcome by rememberSaveable(modelId) { mutableStateOf(initial) }
+    val scope = when {
+        printerId != null -> mapOf("printerId" to printerId)
+        modelId != null -> mapOf("modelPublicId" to modelId)
+        else -> emptyMap()
+    }
+    val all = outcome == "all prints"
+    val query = if (all) scope else scope + ("status" to outcome)
+    var totals by remember(scope, revision) { mutableStateOf<Row?>(null) }
+    LaunchedEffect(scope, revision) {
+        if (printerId != null) return@LaunchedEffect
+        try {
+            totals = api.call("prints/stats", scope)
+        } catch (_: Exception) {
+            ensureActive() // History still works without statistics.
         }
+    }
+    Box(Modifier.padding(horizontal = 16.dp)) {
+        Choice("Result", outcome, listOf("all prints") + printOutcomes, true) { outcome = it }
+    }
+    val summary = totals?.takeIf { all && it.has("total") }
+    Feed("prints", query, header = summary?.let { { PrintSummary(it) } }) { run ->
+        LinkRow({ open("Print details") { PrintEditor(run) } }) {
+            Bar {
+                Text(run.optJSONObject("model").str("name", "Unknown model"), Modifier.weight(1f),
+                    fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                val status = run.str("status")
+                Badge(status, when (status) {
+                    "success" -> green
+                    "failed" -> critical
+                    "partial" -> orange
+                    else -> bench
+                })
+            }
+            if (run.str("printerName").isNotBlank()) Bar {
+                Icon(Icons.Outlined.Print, null, Modifier.size(16.dp), tint = muted)
+                Text(run.str("printerName"), color = muted, fontSize = 15.sp)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val date = run.str("createdAt").take(10)
+                Caption(runCatching { LocalDate.parse(date).text() }.getOrDefault(date))
+                if (!run.isNull("durationMinutes"))
+                    PrintMetric(Icons.Outlined.Schedule, "${run.optInt("durationMinutes")} min")
+                if (!run.isNull("filamentUsed"))
+                    PrintMetric(Icons.Outlined.Scale, run.str("filamentUsed").removeSuffix(".0") + " g")
+            }
+        }
+    }
+}
+
+val printOutcomes = listOf("in_progress", "success", "partial", "failed")
+
+@Composable
+private fun PrintSummary(stats: Row) {
+    Column(wide.benchPanel().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val count = stats.optInt("total")
+        Heading(if (count == 1) "1 print" else "$count prints")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!stats.isNull("successRate")) {
+                val rate = java.text.NumberFormat.getPercentInstance().format(stats.getDouble("successRate"))
+                Caption("$rate success rate")
+            }
+            Caption("${stats.optInt("successes")} successful")
+            Caption("${stats.optInt("failures")} failed")
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PrintMetric(Icons.Outlined.Schedule, "${stats.optInt("totalDurationMinutes")} min")
+            PrintMetric(Icons.Outlined.Scale, stats.str("totalFilament").removeSuffix(".0") + " g")
+        }
+    }
+}
+
+@Composable
+private fun PrintMetric(icon: ImageVector, value: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(icon, null, Modifier.size(14.dp), tint = muted)
+        Caption(value)
     }
 }
 
@@ -469,13 +556,43 @@ fun Bench.Printers() = Screen {
     Feed("printers") { p ->
         LinkRow({ open(p.name) { Printer(p) } }) {
             Bar {
-                Icon(Icons.Outlined.Print, null, tint = bench)
-                Column {
-                    Text(p.name)
+                WorkshopIcon(Icons.Outlined.Print)
+                Column(Modifier.weight(1f)) {
+                    Heading(p.name)
                     Caption(p.make)
+                    if (LocalDensity.current.fontScale > 1.3f) PrinterSnapshot(p)
                 }
+                if (LocalDensity.current.fontScale <= 1.3f) PrinterSnapshot(p)
             }
         }
+    }
+}
+
+@Composable
+private fun Row.probeTint() = when (probe()) {
+    "Offline" -> muted
+    "Ready", "Idle", "Online" -> green
+    "Paused" -> orange
+    "Error", "Failed" -> critical
+    else -> bench
+}
+
+@Composable
+private fun Bench.PrinterSnapshot(p: Row) {
+    if (p.str("kind") == "reference") {
+        Badge("Reference", muted)
+    } else if (can("printer:send")) {
+        var status by remember(p.id) { mutableStateOf<Row?>(null) }
+        // Only the detail screen polls. Do not infer "offline" from a failed request.
+        LaunchedEffect(p.id, revision) {
+            status = try {
+                api.call("printers/${p.id}/status")
+            } catch (e: Exception) {
+                ensureActive()
+                null
+            }
+        }
+        status?.let { Badge(it.probe(), it.probeTint()) }
     }
 }
 
@@ -485,6 +602,9 @@ private fun Bench.Printer(p: Row) = Screen {
     val accepted = p.words("acceptedExtensions")
     Form {
         if (p.make.isNotEmpty()) Section { Info("Model", p.make) }
+        if (can("print:read")) Action("Print history") {
+            open(p.name) { Prints(printerId = p.id) }
+        }
         maintenance?.find { it.id == p.id }?.let { upkeep ->
             Group {
                 LinkRow({ open(p.name) { PrinterTasks(p.id) } }) {
@@ -521,7 +641,7 @@ private fun Bench.Printer(p: Row) = Screen {
             }
             Section("Printer status") {
                 reading?.let {
-                    Badge(it.probe(), if (it.optBoolean("online")) green else orange)
+                    Badge(it.probe(), it.probeTint())
                     if (it.has("version")) Info("Version", it.str("version"))
                     Info("Checked", checked)
                 } ?: if (failure.isEmpty()) CircularProgressIndicator() else Unit

@@ -18,6 +18,35 @@ class AccessTest {
     @get:Rule val ui = createComposeRule()
 
     @Test
+    fun dashboardShortcutsOpenReviewScreensAndReturnToWorkshop() {
+        lateinit var session: Bench
+        ui.setContent {
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            session = remember {
+                val (api, me) = demoSession(context)
+                Bench(api, me, scope, Tracker(context, api)) {}
+            }
+            MaterialTheme { session.Dashboard() }
+        }
+        val link = "https://makerworld.com/en/models/1"
+        for ((action, expected) in listOf(
+            "search" to "Search all models", "queue" to "Title", "filament" to "Add filament",
+            "import" to "Choose library", link to link,
+        )) {
+            ui.runOnIdle { session.launchDestination(action) }
+            ui.onAllNodesWithText(expected).onFirst().assertExists()
+            if (action == "search") {
+                ui.onNodeWithText("Helix vase").performClick()
+                ui.onNodeWithText("Log print").assertExists()
+                ui.onNodeWithContentDescription("Back").performClick()
+            }
+            ui.onNodeWithContentDescription("Back").performClick()
+            ui.onNodeWithText("Workshop").assertExists()
+        }
+    }
+
+    @Test
     fun readOnlyAccountCannotSubmitChangesOrProbePrinters() {
         ui.setContent {
             val context = LocalContext.current
@@ -37,9 +66,14 @@ class AccessTest {
             }
             MaterialTheme { session.Dashboard() }
         }
+        ui.onNodeWithText("ACTIVE PRINTS").assertDoesNotExist()
+        ui.onNodeWithText("LOW STOCK").assertDoesNotExist()
+        ui.onNodeWithText("Models").performClick()
         ui.onNodeWithText("Helix vase").performClick()
         listOf("Edit model", "Add to queue", "Move model", "Delete model", "Unlike", "Log print")
             .forEach { ui.onNodeWithText(it).assertDoesNotExist() }
+        ui.onNodeWithContentDescription("Unlike").assertDoesNotExist()
+        ui.onNodeWithContentDescription("More actions").assertDoesNotExist()
         ui.onNodeWithText("Queue").performClick()
         ui.onNodeWithContentDescription("New request").assertDoesNotExist()
         ui.onNodeWithText("Helix vase").performClick()
@@ -48,6 +82,7 @@ class AccessTest {
         ui.onNodeWithText("Filaments").performClick()
         ui.onNodeWithText("Permission needed").assertIsDisplayed()
         ui.onNodeWithText("Printers").performClick()
+        ui.onNodeWithText("Printing").assertDoesNotExist()
         ui.onNodeWithText("Studio MK4S").performClick()
         ui.onNodeWithText("Printer status requires printer:send access.").assertExists()
         ui.onNodeWithText("Refresh").assertDoesNotExist()

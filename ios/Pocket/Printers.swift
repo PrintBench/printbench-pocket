@@ -20,30 +20,75 @@ struct Probe: Decodable {
 }
 struct Printers: View {
   @EnvironmentObject var bench: Bench
+  @State private var refresh = UUID()
+
   var body: some View {
-    Feed(path: "printers", refreshed: bench.loadMaintenance) { (printers: [Printer]) in
+    Feed(
+      path: "printers", panels: true,
+      refreshed: {
+        refresh = UUID()
+        await bench.loadMaintenance()
+      }
+    ) { (printers: [Printer]) in
       MaintenanceNotice()
-      Section {
-        ForEach(printers) { printer in
-          NavigationLink {
-            PrinterScreen(printer: printer)
-          } label: {
-            Label {
-              VStack(alignment: .leading, spacing: 2) {
-                Text(printer.name)
-                if !printer.make.isEmpty {
-                  Text(printer.make).font(.subheadline).foregroundStyle(.secondary)
-                }
-              }
-            } icon: {
-              Image(systemName: "printer")
-            }
-          }
-        }
+      ForEach(printers) { printer in
+        NavigationLink {
+          PrinterScreen(printer: printer)
+        } label: {
+          PrinterRow(printer: printer, refresh: refresh)
+        }.workshopRow()
       }
     }
   }
 }
+
+private struct PrinterRow: View {
+  @EnvironmentObject private var bench: Bench
+  @Environment(\.dynamicTypeSize) private var type
+  let printer: Printer
+  let refresh: UUID
+  @State private var status: Probe?
+
+  var body: some View {
+    HStack(spacing: 12) {
+      WorkshopIcon(symbol: "printer")
+      let layout =
+        type.isAccessibilitySize
+        ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+      layout {
+        VStack(alignment: .leading, spacing: 3) {
+          Text(printer.name).font(.body.weight(.semibold))
+          if !printer.make.isEmpty {
+            Text(printer.make).font(.footnote).foregroundStyle(Color.muted)
+          }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+        if printer.isReference {
+          Badge(label: "Reference", color: .muted)
+        } else if let status {
+          Badge(label: status.label, color: status.tint)
+        }
+      }
+    }.task(id: refresh) {
+      // One snapshot per visible printer. Only the detail screen polls.
+      guard !printer.isReference, bench.can("printer:send") else { return }
+      let result: Probe? = try? await bench.api.get("printers/" + printer.id + "/status")
+      if !Task.isCancelled { status = result }
+    }
+  }
+}
+
+extension Probe {
+  var tint: Color {
+    guard online else { return .muted }
+    switch label {
+    case "Idle", "Ready", "Online": return .positive
+    case "Paused": return .warning
+    case "Error", "Failed": return .critical
+    default: return .bench
+    }
+  }
+}
+
 struct PrinterScreen: View {
   @EnvironmentObject var bench: Bench
   @Environment(\.scenePhase) var phase
@@ -54,6 +99,11 @@ struct PrinterScreen: View {
   var body: some View {
     List {
       if !printer.make.isEmpty { LabeledContent("Model", value: printer.make) }
+      if bench.can("print:read") {
+        NavigationLink("Print history") {
+          History(printerID: printer.id).pocketTitle(printer.name)
+        }
+      }
       if let upkeep = bench.maintenance?.first(where: { $0.id == printer.id }) {
         NavigationLink {
           PrinterTasks(id: upkeep.id, name: upkeep.name)
@@ -68,7 +118,7 @@ struct PrinterScreen: View {
       } else if bench.can("printer:send") {
         Section("Printer status") {
           if let probe {
-            Badge(text: probe.label, color: probe.online ? .green : .orange)
+            Badge(text: probe.label, color: probe.tint)
             if let version = probe.version { LabeledContent("Version", value: version) }
             if let checked { LabeledContent("Checked") { Text(checked, style: .time) } }
           } else if error == nil {

@@ -1,11 +1,14 @@
 import SwiftUI
 
 struct Connect: View {
+  @EnvironmentObject var lock: AppLock
   enum Step: Int { case welcome, server, token, ready }
   let connected: (Bench) -> Void
   @State private var step = Step.welcome
   @State private var address = ""
   @State private var token = ""
+  @State private var unavailable = false
+  @State private var browse = false
   @State private var saved: Credentials?
   @State private var verified: Bench?
   @State private var busy = false
@@ -35,7 +38,7 @@ struct Connect: View {
 
   var body: some View {
     ZStack {
-      Color(uiColor: .systemBackground).ignoresSafeArea()
+      Color.canvas.ignoresSafeArea()
       if restoring {
         VStack(spacing: 24) {
           Brand()
@@ -45,7 +48,7 @@ struct Connect: View {
         VStack(spacing: 0) {
           header
           ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 18) {
               switch step {
               case .welcome: welcome
               case .server: server
@@ -70,12 +73,7 @@ struct Connect: View {
             }.font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity).frame(
               minHeight: 55
             )
-            .background(
-              LinearGradient(
-                colors: [
-                  Color(red: 0.02, green: 0.39, blue: 0.76), Color(red: 0, green: 0.49, blue: 0.53),
-                ], startPoint: .leading, endPoint: .trailing),
-              in: RoundedRectangle(cornerRadius: 16))
+            .background(Color.adaptive(0x007B94, 0x006C82), in: RoundedRectangle(cornerRadius: 11))
           }.disabled(blocked).opacity(blocked && !busy ? 0.48 : 1).padding(.vertical, 12)
           if !focused {
             Label("Token stored securely in Keychain", systemImage: "lock.fill").font(
@@ -127,15 +125,16 @@ struct Connect: View {
   }
 
   @ViewBuilder private var welcome: some View {
-    BuildPlate().aspectRatio(1.41, contentMode: .fit).accessibilityHidden(true)
+    BuildPlate().aspectRatio(1.65, contentMode: .fit).accessibilityHidden(true)
     title(
       "Your workshop,\nin your pocket.",
       "Browse models, queue the next job and follow a print from your Lock Screen.")
-    VStack(alignment: .leading, spacing: 16) {
-      Text("What you’ll need").font(.headline)
+    VStack(alignment: .leading, spacing: 12) {
+      Text("What you’ll need").font(.subheadline.weight(.semibold))
       Label("Your PrintBench server address", systemImage: "server.rack")
       Label("A personal API token", systemImage: "key.horizontal")
-    }.labelStyle(SetupLabel()).font(.subheadline.weight(.medium)).padding(.top, 2)
+    }.labelStyle(SetupLabel()).font(.subheadline)
+      .frame(maxWidth: .infinity, alignment: .leading).padding(16).benchPanel()
   }
 
   @ViewBuilder private var server: some View {
@@ -155,6 +154,11 @@ struct Connect: View {
     }
     if let saved {
       VStack(alignment: .leading, spacing: 12) {
+        if unavailable && DeviceData.enabled {
+          Button("Browse saved data") { browse = true }.sheet(isPresented: $browse) {
+            NavigationStack { SavedWorkshop().toolbar { Button("Done") { browse = false } } }
+          }
+        }
         Button("Retry \(saved.server.host() ?? "saved server")") { Task { await verify(saved) } }
         Action("Forget saved connection", role: .destructive) {
           try Credentials.clear()
@@ -209,6 +213,10 @@ struct Connect: View {
         "You’re connected",
         "Signed in as \(verified.account.user.name) on \(verified.api.credentials.server.host() ?? address)."
       )
+      VStack(alignment: .leading, spacing: 12) {
+        Text("Protect Pocket on this device?").font(.headline)
+        AppLockSettings()
+      }.padding(16).benchPanel()
       VStack(alignment: .leading, spacing: 14) {
         Text("Available in Pocket").font(.headline)
         ForEach(Self.sections, id: \.0) { name, scope in
@@ -226,8 +234,7 @@ struct Connect: View {
             ).foregroundStyle(.secondary)
           }.font(.subheadline)
         }
-      }.padding(18).background(
-        Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
+      }.padding(16).benchPanel()
       Text("Your PrintBench role also applies. Go back to use a different token.").font(.footnote)
         .foregroundStyle(.secondary)
     }
@@ -238,16 +245,17 @@ struct Connect: View {
   ]
 
   private var blocked: Bool {
-    busy || (step == .server && address.clean.isEmpty) || (step == .token && token.clean.isEmpty)
+    busy || lock.checking || (step == .server && address.clean.isEmpty) || (step == .token && token.clean.isEmpty)
   }
   private func title(_ heading: String, _ detail: String) -> some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text(heading).font(.largeTitle.bold()).tracking(-0.8).accessibilityAddTraits(.isHeader)
-      Text(detail).font(.body).foregroundStyle(.secondary).lineSpacing(3)
+      Text(heading).font(.largeTitle.weight(.semibold)).tracking(-0.8).accessibilityAddTraits(
+        .isHeader)
+      Text(detail).font(.body).foregroundStyle(Color.muted).lineSpacing(3)
     }.fixedSize(horizontal: false, vertical: true)
   }
   private func emblem(_ symbol: String) -> some View {
-    Image(systemName: symbol).font(.system(size: 34, weight: .medium)).foregroundStyle(Color.ocean)
+    Image(systemName: symbol).font(.system(size: 34, weight: .medium)).foregroundStyle(Color.bench)
       .frame(width: 74, height: 74).background(
         Color.bench.opacity(0.1), in: RoundedRectangle(cornerRadius: 22))
   }
@@ -276,6 +284,7 @@ struct Connect: View {
       guard let verified else { return }
       do {
         try verified.api.credentials.save()
+        DeviceData.reset(connection: verified.api.device)
         busy = true
         Task {
           await Tracking.stop()
@@ -303,6 +312,7 @@ struct Connect: View {
       verified = bench
       move(.ready)
     } catch {
+      unavailable = saved != nil && error is URLError
       if saved != nil { move(.server) }
       self.error = error.localizedDescription
     }
@@ -314,11 +324,11 @@ private struct EntryStyle: ViewModifier {
   func body(content: Content) -> some View {
     content.textInputAutocapitalization(.never).autocorrectionDisabled().padding(16)
       .background(
-        Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14)
+        Color.panel, in: RoundedRectangle(cornerRadius: 10)
       )
       .overlay(
-        RoundedRectangle(cornerRadius: 14).stroke(
-          active ? Color.bench : Color.secondary.opacity(0.22), lineWidth: 1))
+        RoundedRectangle(cornerRadius: 10).stroke(
+          active ? Color.bench : Color.rule, lineWidth: 1))
   }
 }
 
@@ -362,10 +372,9 @@ private struct TokenGuide: View {
 private struct BuildPlate: View {
   var body: some View {
     ZStack {
-      RadialGradient(
-        colors: [
-          Color(red: 0.04, green: 0.29, blue: 0.37), Color(red: 0.035, green: 0.072, blue: 0.115),
-        ], center: .center, startRadius: 0, endRadius: 200)
+      LinearGradient(
+        colors: [.adaptive(0xF2F6F7, 0x192733), .adaptive(0xD7E7E9, 0x112028)],
+        startPoint: .top, endPoint: .bottom)
       Canvas { context, size in
         let w = size.width
         let h = size.height
@@ -380,7 +389,7 @@ private struct BuildPlate: View {
           grid.move(to: point(-2, t))
           grid.addLine(to: point(2, t))
         }
-        context.stroke(grid, with: .color(.cyan.opacity(0.20)), lineWidth: 0.6)
+        context.stroke(grid, with: .color(Color.muted.opacity(0.38)), lineWidth: 0.6)
         let outline = Path { p in
           p.move(to: point(-1, -1))
           p.addLine(to: point(1, -1))
@@ -388,22 +397,22 @@ private struct BuildPlate: View {
           p.addLine(to: point(-1, 1))
           p.closeSubpath()
         }
-        context.fill(outline, with: .color(.cyan.opacity(0.08)))
-        context.stroke(outline, with: .color(.cyan.opacity(0.6)), lineWidth: 1)
+        context.fill(outline, with: .color(Color.panel.opacity(0.42)))
+        context.stroke(outline, with: .color(Color.bench.opacity(0.7)), lineWidth: 1)
       }
       GeometryReader { geo in
-        Image("Vase").resizable().scaledToFit().frame(height: geo.size.height * 0.87).shadow(
-          color: .black.opacity(0.42), radius: 10, y: 7
-        ).position(x: geo.size.width / 2, y: geo.size.height * 0.44)
+        Image("Vase").resizable().scaledToFit().frame(height: geo.size.height * 0.81).shadow(
+          color: .black.opacity(0.16), radius: 10, y: 7
+        ).position(x: geo.size.width / 2, y: geo.size.height * 0.47)
       }
-    }.clipShape(RoundedRectangle(cornerRadius: 24))
+    }.benchPanel()
   }
 }
 
 private struct SetupLabel: LabelStyle {
   func makeBody(configuration: Configuration) -> some View {
     HStack(spacing: 12) {
-      configuration.icon.frame(width: 30, height: 30).foregroundStyle(Color.ocean)
+      configuration.icon.frame(width: 30, height: 30).foregroundStyle(Color.bench)
         .background(Color.bench.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
       configuration.title
     }

@@ -51,7 +51,7 @@ private fun taskStatus(status: String) =
 @Composable
 private fun taskTint(status: String) =
     when (status) {
-        "due" -> Color.Red
+        "due" -> critical
         "soon" -> orange
         "ok" -> green
         else -> muted
@@ -91,6 +91,7 @@ suspend fun Bench.loadMaintenance() {
         val latest = api.every("maintenance")
         if (request != maintenanceRequest) return
         maintenance = latest
+        api.device?.widget("Maintenance due", maintenanceDue.toString())
         maintenanceFailure = null
     } catch (e: Exception) {
         currentCoroutineContext().ensureActive()
@@ -145,9 +146,9 @@ fun Bench.MaintenanceNotice() {
         Group {
             LinkRow({ open("Maintenance") { MaintenanceScreen() } }) {
                 Bar {
-                    Icon(Icons.Outlined.Build, null, tint = bench)
+                    WorkshopIcon(Icons.Outlined.Build, if (due > 0) critical else bench)
                     Column {
-                        Text("Maintenance")
+                        Heading("Maintenance")
                         Text(
                             detail,
                             color = if (due > 0) MaterialTheme.colorScheme.error else muted,

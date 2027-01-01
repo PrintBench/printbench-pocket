@@ -32,8 +32,8 @@ Dir.mktmpdir do |root|
     reject_change("inconsistent") { Versions.prepare(version) }
     File.write(android, original)
     Versions.prepare(version)
-    raise unless File.read(ios).scan("MARKETING_VERSION = #{version};").size == 4
-    raise unless File.read(ios).scan("CURRENT_PROJECT_VERSION = #{number};").size == 4
+    raise unless File.read(ios).scan("MARKETING_VERSION = #{version};").size == 6
+    raise unless File.read(ios).scan("CURRENT_PROJECT_VERSION = #{number};").size == 6
     raise unless File.read(android).include?(%Q(versionName = "#{version}"))
     raise unless File.read(android).include?("versionCode = #{number}\n")
     raise unless Versions.release(:ios, "v#{version}") == "- Both\n- Apple"

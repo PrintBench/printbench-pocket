@@ -96,6 +96,7 @@ suspend fun Api.every(path: String): List<Row> {
 }
 
 class Remote(override val server: String, private val token: String) : Api {
+    internal var storage: DeviceData? = null
     private val base = endpoint(server)
 
     init {
@@ -137,7 +138,7 @@ class Remote(override val server: String, private val token: String) : Api {
             if (photo != null) request.header("Idempotency-Key", photo.second.toString())
             if (
                 method == "POST" &&
-                    (path in listOf("queue", "prints", "imports", "maintenance/records") ||
+                    (path in listOf("queue", "prints", "imports", "uploads", "maintenance/records") ||
                         path.endsWith("/move") ||
                         path.endsWith("/jobs"))
             ) {
@@ -184,6 +185,7 @@ class Remote(override val server: String, private val token: String) : Api {
                         },
                     )
                 }
+                if (method == "GET" && path.startsWith("models/")) storage?.capture(path, data)
                 data
             }
         }
@@ -200,13 +202,90 @@ class Remote(override val server: String, private val token: String) : Api {
 
     override suspend fun call(path: String, query: Query, method: String, body: Row?): Row {
         val data = bytes(path, query, method, body)
-        val answers = method == "GET" || path == "imports" || path == "filaments" || path == "maintenance/records"
+        val answers = method == "GET" || path == "imports" || path == "uploads" || path == "filaments" || path == "maintenance/records"
         if (!answers) return Row()
         return runCatching { Row(data.decodeToString()) }
             .getOrElse {
                 error("Unexpected response. Check the server address and PrintBench API version.")
             }
     }
+
+    private fun transferUrl(from: HttpUrl, location: String?, storage: Boolean = false): HttpUrl {
+        val url = location?.let { from.resolve(it) } ?: error("Invalid transfer address.")
+        val same = url.scheme == base.scheme && url.host == base.host && url.port == base.port
+        require((same || (storage && url.isHttps)) && url.username.isEmpty() && url.password.isEmpty()) {
+            "Unsafe transfer address. Check the public server URL."
+        }
+        return url
+    }
+
+    suspend fun download(path: String, target: java.io.File) = withContext(Dispatchers.IO) {
+        require(Regex("(files/[^/]+/content|models/[^/]+/archive)").matches(path))
+        val url = base.newBuilder().addPathSegments(path).build()
+        var next = jobs.newCall(Request.Builder().url(url).header("Authorization", "Bearer " + token.trim()).build())
+            .execute().use {
+                check(it.code == 302) { "Download unavailable (HTTP ${it.code})." }
+                transferUrl(url, it.header("Location"))
+            }
+        // Follow the storage handoff explicitly. Signed requests never inherit the bearer header.
+        for (hop in 0..2) {
+            jobs.newCall(Request.Builder().url(next).build()).execute().use { response ->
+                if (response.isRedirect) {
+                    next = transferUrl(next, response.header("Location"), storage = true)
+                } else {
+                    check(response.code == 200) { "Download failed (HTTP ${response.code})." }
+                    target.outputStream().use { response.body!!.byteStream().copyTo(it) }
+                    return@withContext
+                }
+            }
+        }
+        error("Too many redirects.")
+    }
+
+    suspend fun upload(library: String, name: String, file: java.io.File, progress: (Float) -> Unit): String =
+        withContext(Dispatchers.IO) {
+            val size = file.length()
+            require(size in 1..8589934592L && name.isNotBlank() && '/' !in name && '\\' !in name)
+            val ticket = call("uploads", method = "POST", body = row("libraryId" to library, "path" to name, "size" to size))
+            val create = transferUrl(base, ticket.str("uploadUrl"))
+            fun tus(url: HttpUrl) = Request.Builder().url(url).header("Tus-Resumable", "1.0.0")
+            val request = tus(create).header("Upload-Length", size.toString()).post(ByteArray(0).toRequestBody())
+            val resource = jobs.newCall(request.build()).execute().use {
+                check(it.code == 201) { "Upload refused (HTTP ${it.code})." }
+                transferUrl(create, it.header("Location"))
+            }
+            java.io.RandomAccessFile(file, "r").use { input ->
+                var offset = 0L
+                var retries = 0
+                val buffer = ByteArray(4 * 1024 * 1024)
+                while (offset < size) {
+                    ensureActive()
+                    input.seek(offset)
+                    val n = input.read(buffer)
+                    check(n > 0)
+                    val patch = tus(resource).header("Upload-Offset", offset.toString())
+                        .patch(buffer.toRequestBody("application/offset+octet-stream".toMediaType(), 0, n))
+                    try {
+                        jobs.newCall(patch.build()).execute().use {
+                            check(it.code == 204 && it.header("Upload-Offset")?.toLongOrNull() == offset + n)
+                            offset += n
+                            retries = 0
+                        }
+                    } catch (e: IOException) {
+                        if (++retries > 2) throw e
+                        delay(500)
+                        jobs.newCall(tus(resource).head().build()).execute().use {
+                            check(it.isSuccessful)
+                            val resumed = it.header("Upload-Offset")!!.toLong()
+                            check(resumed in offset..offset + n)
+                            offset = resumed
+                        }
+                    }
+                    progress(offset.toFloat() / size)
+                }
+            }
+            ticket.id
+        }
 
     fun credentials() = row("server" to base.toString(), "token" to token)
 
@@ -231,6 +310,7 @@ class Remote(override val server: String, private val token: String) : Api {
 // Both address and token are authenticated together. Only ciphertext leaves Android Keystore's
 // cipher.
 class Vault(context: Context) {
+    private val app = context.applicationContext
     private val prefs = context.getSharedPreferences("connection", Context.MODE_PRIVATE)
     private val alias = "pocket.v1"
 
@@ -253,6 +333,8 @@ class Vault(context: Context) {
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val bytes = cipher.iv + cipher.doFinal(api.credentials().toString().encodeToByteArray())
         check(prefs.edit().putString(alias, Base64.encodeToString(bytes, Base64.NO_WRAP)).commit())
+        DeviceData.reset(app)
+        api.storage = DeviceData(app)
     }
 
     fun load(): Remote? {
@@ -260,10 +342,11 @@ class Vault(context: Context) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
         val saved = Row(cipher.doFinal(bytes, 12, bytes.size - 12).decodeToString())
-        return Remote(saved.getString("server"), saved.getString("token"))
+        return Remote(saved.getString("server"), saved.getString("token")).also { it.storage = DeviceData(app) }
     }
 
     fun clear() {
+        DeviceData.reset(app)
         check(prefs.edit().clear().commit())
     }
 }

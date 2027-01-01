@@ -14,6 +14,113 @@ class WorkshopTest {
     private val api = Workshop(ApplicationProvider.getApplicationContext())
 
     @Test
+    fun repeatCopiesSetupWithoutReusingStockOrOutcome() {
+        val run = row("status" to "failed", "notes" to "Problem", "rating" to 2,
+            "printerName" to "Studio MK4S", "file" to row("id" to "part"),
+            "durationMinutes" to 21, "filamentUsed" to 10,
+            "filamentUsage" to org.json.JSONArray().put(row("spoolId" to "s0", "grams" to 10)),
+            "settings" to row("supports" to false, "material" to "PLA", "nozzleMm" to 0.4))
+        val repeat = printData(null, "Vase", repeatSetup(run), null)
+        assertEquals("success", repeat.str("status"))
+        assertEquals("part", repeat.str("fileId"))
+        assertEquals("Studio MK4S", repeat.str("printerName"))
+        assertFalse(repeat.getJSONObject("settings").getBoolean("supports"))
+        assertEquals(0.4, repeat.getJSONObject("settings").getDouble("nozzleMm"), 0.0)
+        assertEquals(setOf("status", "fileId", "printerName", "settings", "modelPublicId"),
+            repeat.keys().asSequence().toSet())
+    }
+
+    @Test
+    fun quickSearchDistinguishesModelsFromGroups() = runBlocking {
+        for ((term, kind) in mapOf("helix" to "model", "rowan" to "creator",
+            "weekend" to "collection", "petg" to "tag")) {
+            val hit = api.call("search/quick", mapOf("q" to term)).items("data").single()
+            assertEquals(kind, hit.str("kind"))
+            if (kind == "model") assertEquals("Vase", hit.str("publicId"))
+            else assertTrue(hit.isNull("publicId"))
+        }
+    }
+
+    @Test
+    fun spoolThresholdUsageAndArchiveKeepHistory() = runBlocking {
+        val path = "spools/s0"
+        val initial = api.call("$path/history")
+        val spool = initial.getJSONObject("spool")
+        val usage = initial.items("prints").single()
+        assertEquals("Helix vase", usage.getJSONObject("model").name)
+        assertEquals("in_progress", usage.str("status"))
+        assertEquals(24, usage.getInt("grams"))
+        val data = spoolDetails(spool, "21,50", "186", spool.str("remaining"))
+        assertEquals(21.5, data.getDouble("purchaseCost"), 0.0)
+        assertEquals(186, data.getInt("emptyWeight"))
+        assertFalse(data.has("remaining"))
+        assertTrue(runCatching { spoolDetails(spool, "-1", "", "10") }.isFailure)
+        assertTrue(runCatching { spoolDetails(spool, "", "NaN", "10") }.isFailure)
+        assertTrue(runCatching { spoolDetails(spool, "", "", "") }.isFailure)
+        api.call(path, method = "PATCH", body = data)
+        assertTrue(api.call("$path/history").getJSONObject("spool").getBoolean("lowStock"))
+        api.call(path, method = "DELETE")
+        assertTrue(api.call("filaments/f0/spools").items("data").isEmpty())
+        assertEquals(0, api.call("filaments").items("data").first { it.id == "f0" }.getInt("remaining"))
+        assertEquals(usage.id, api.call("$path/history").items("prints").single().id)
+    }
+
+    @Test
+    fun printerHistoryFollowsAssignmentsAndOutcome() = runBlocking {
+        val filter = mapOf("printerId" to "p1", "status" to "failed")
+        assertEquals("r3", api.call("prints", filter).items("data").single().id)
+        api.call("prints/r3", method = "PATCH", body = row("printerName" to "Studio MK4S"))
+        assertTrue(api.call("prints", filter).items("data").isEmpty())
+        assertEquals("r3", api.call("prints", filter + ("printerId" to "p0")).items("data").single().id)
+    }
+
+    @Test
+    fun changingSpoolDetailsDoesNotRecordAMeasurement() = runBlocking {
+        val before = api.call("spools/s0/history")
+        val changes = before.items("changes").size
+        val remaining = before.getJSONObject("spool").getDouble("remaining")
+        api.call("spools/s0", method = "PATCH",
+            body = row("label" to "Blue", "location" to "Dry box", "notes" to "Opened today"))
+        val after = api.call("spools/s0/history")
+        val spool = after.getJSONObject("spool")
+        assertEquals("Blue", spool.str("label"))
+        assertEquals("Dry box", spool.str("location"))
+        assertEquals("Opened today", spool.str("notes"))
+        assertEquals(remaining, spool.getDouble("remaining"), 0.0)
+        assertEquals(changes, after.items("changes").size)
+        api.call("spools/s0", method = "PATCH", body = row("location" to null))
+        assertTrue(api.call("spools/s0/history").getJSONObject("spool").isNull("location"))
+    }
+
+    @Test
+    fun printTotalsAndFiltersRespectModelAndSettledOutcomes() = runBlocking {
+        val totals = api.call("prints/stats")
+        assertEquals(5, totals.getInt("total"))
+        assertEquals(2.0 / 3, totals.getDouble("successRate"), 0.0001)
+        assertEquals(250, totals.getInt("totalFilament"))
+        assertEquals(435, totals.getInt("totalDurationMinutes"))
+        val model = mapOf("modelPublicId" to "Vase")
+        assertEquals(1, api.call("prints/stats", model).getInt("total"))
+        assertTrue(api.call("prints/stats", model).isNull("successRate"))
+        assertTrue(api.call("prints", model + ("status" to "failed")).items("data").isEmpty())
+        assertEquals("r0", api.call("prints", model).items("data").single().id)
+        api.call("prints/r0", method = "PATCH", body = row("status" to "failed"))
+        assertEquals(0.0, api.call("prints/stats", model).getDouble("successRate"), 0.0)
+        assertEquals(2, api.call("prints", mapOf("status" to "failed")).items("data").size)
+    }
+
+    @Test
+    fun membershipChangesAreIdempotentAndLeaveOtherCollectionsAlone() = runBlocking {
+        val path = "models/Vase/collections/Gift ideas"
+        repeat(2) { api.call(path, method = "PUT") }
+        assertEquals(2, api.call("models/Vase").items("collections").size)
+        repeat(2) { api.call(path, method = "DELETE") }
+        val model = api.call("models/Vase")
+        assertEquals("Weekend projects", model.items("collections").single().name)
+        assertTrue(model.items("files").isNotEmpty())
+    }
+
+    @Test
     fun collectionAndTransferStayLinked() = runBlocking {
         api.call("models/Vase/collections/Gift ideas", method = "PUT")
         api.call(

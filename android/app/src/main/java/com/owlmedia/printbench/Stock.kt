@@ -11,6 +11,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.*
 import kotlin.math.roundToInt
 import kotlinx.coroutines.*
@@ -20,7 +22,7 @@ val Row.spoolName
 private val Row.tint
     get() =
         runCatching { Color(android.graphics.Color.parseColor(str("colorHex"))) }
-            .getOrDefault(bench)
+            .getOrDefault(Color(0xff007b94))
 
 private fun Row.grams(key: String = "remaining") = str(key, "0").removeSuffix(".0") + " g"
 
@@ -41,13 +43,20 @@ fun Row.suggestion(type: String): String {
 fun Bench.Filaments() {
     val edit = can("filament:write")
     var menu by remember { mutableStateOf(false) }
-    Screen {
+    Screen(actions = {
         if (edit) {
-            Box(Modifier.padding(horizontal = 16.dp)) {
-                TextButton(onClick = { menu = true }) {
-                    Icon(Icons.Outlined.Add, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Add filament")
+            Box {
+                if (LocalDensity.current.fontScale > 1.1f) {
+                    Glyph(Icons.Outlined.Add, "Add filament") { menu = true }
+                } else {
+                    TextButton(
+                        onClick = { menu = true },
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Add filament", fontSize = 13.sp)
+                    }
                 }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(
@@ -67,16 +76,26 @@ fun Bench.Filaments() {
                 }
             }
         }
+    }) {
         Feed("filaments") { f ->
             Swipe(edit, { remove("filaments/${f.id}", f.name, false) }) {
                 LinkRow({ open(f.name) { Inventory(f) } }) {
                     Bar {
-                        Box(
-                            Modifier.size(41.dp)
-                                .background(muted.copy(.12f), CircleShape)
-                                .padding(2.dp)
-                                .border(11.dp, f.tint, CircleShape)
-                        )
+                        val centre = panel
+                        Canvas(Modifier.size(42.dp)) {
+                            drawCircle(f.tint)
+                            val sheen = listOf(Color.White.copy(.20f), Color.Black.copy(.12f))
+                            drawCircle(Brush.linearGradient(sheen))
+                            repeat(6) { turn ->
+                                drawCircle(
+                                    Color.Black.copy(.12f),
+                                    size.minDimension / 2 - (turn * 2).dp.toPx(),
+                                    style = Stroke(.6.dp.toPx()),
+                                )
+                            }
+                            drawCircle(centre, 7.dp.toPx())
+                            drawCircle(Color.Black.copy(.2f), 6.dp.toPx(), style = Stroke(2.dp.toPx()))
+                        }
                         val count = f.optInt("spoolCount")
                         Column(
                             Modifier.weight(1f),
@@ -190,12 +209,70 @@ private fun Bench.NewSpool(path: String) = Screen {
     }
 }
 
+internal fun spoolDetails(spool: Row, cost: String, tare: String, threshold: String): Row {
+    val data = Row()
+    fun update(key: String, label: String, raw: String, limit: Int) {
+        if (raw.isBlank()) {
+            if (spool.isNull(key)) return
+            require(key != "lowStockThreshold") { "Enter a low stock threshold." }
+            data.put(key, Row.NULL)
+            return
+        }
+        val value = raw.trim().replace(',', '.').toDoubleOrNull()
+        require(value != null && value in 0.0..limit.toDouble()) { "Enter a number from 0 to $limit for $label." }
+        if (value != spool.optDouble(key)) data.put(key, value)
+    }
+    update("purchaseCost", "purchase cost", cost, 1_000_000)
+    update("emptyWeight", "empty weight", tare, 100_000)
+    update("lowStockThreshold", "low stock", threshold, 100_000)
+    return data
+}
+
 @Composable
-private fun Bench.Spool(s: Row) = Screen {
+private fun Bench.EditSpool(spool: Row) = Screen {
+    var label by state(spool.str("label"))
+    var location by state(spool.str("location"))
+    var notes by state(spool.str("notes"))
+    var cost by state(spool.str("purchaseCost"))
+    var tare by state(spool.str("emptyWeight"))
+    var threshold by state(spool.str("lowStockThreshold"))
+    Form {
+        Field("Spool label", label) { label = it }
+        Field("Location", location) { location = it }
+        Field("Notes", notes, multiline = true) { notes = it }
+        Field("Purchase cost", cost, number = true) { cost = it }
+        Field("Empty weight (g)", tare, number = true) { tare = it }
+        Field("Low stock at (g)", threshold, number = true) { threshold = it }
+        Action("Save spool") {
+            launch {
+                val data = spoolDetails(spool, cost, tare, threshold)
+                    .put("label", label.optional() ?: Row.NULL)
+                    .put("location", location.optional() ?: Row.NULL)
+                    .put("notes", notes.optional() ?: Row.NULL)
+                write("spools/${spool.id}", data, "PATCH")
+                repeat(2) { back() }
+            }
+        }
+    }
+}
+
+@Composable
+fun Bench.Spool(s: Row) = Screen {
     val path = "spools/${s.id}"
     var grams by state()
     Detail("$path/history") { history ->
-        Section { Info("Remaining", history.getJSONObject("spool").grams()) }
+        val spool = history.getJSONObject("spool")
+        Section {
+            Info("Remaining", spool.grams())
+            if (!spool.isNull("purchaseCost")) Info("Purchase cost", spool.str("purchaseCost"))
+            if (!spool.isNull("emptyWeight")) Info("Empty weight", spool.grams("emptyWeight"))
+            if (!spool.isNull("lowStockThreshold")) Info("Low stock at", spool.grams("lowStockThreshold"))
+            spool.str("location").optional()?.let { Info("Location", it) }
+            spool.str("notes").optional()?.let { Text(it) }
+            if (can("filament:write")) Action("Edit spool") {
+                open("Edit spool") { EditSpool(spool) }
+            }
+        }
         if (can("filament:write"))
             Section("Update stock") {
                 Field("Net filament weight (g)", grams, number = true) { grams = it }
@@ -209,12 +286,30 @@ private fun Bench.Spool(s: Row) = Screen {
                     }
                 }
             }
+        if (history.has("prints")) Section("Print usage") {
+            val prints = history.items("prints")
+            if (prints.isEmpty()) Caption("No prints recorded")
+            prints.forEach { use ->
+                Info(use.getJSONObject("model").name, use.grams("grams"))
+                val status = use.str("status")
+                Caption(use.str("at").take(10) + " · " +
+                    if (status == "in_progress") "In progress · Estimated" else status.pretty())
+            }
+        }
         Section("Stock changes") {
             history.items("changes").forEach { change ->
                 Info(
                     change.str("reason") + "\n" + change.str("at").take(10),
                     change.grams("amount"),
                 )
+            }
+        }
+        if (can("filament:write")) Action("Archive spool", danger = true) {
+            confirmation = Confirmation("Archive “${spool.spoolName}”?",
+                "This spool will leave stock totals and spool pickers. Past prints and usage will be kept.",
+                "Archive") {
+                write(path, method = "DELETE")
+                back()
             }
         }
     }
@@ -258,7 +353,7 @@ private fun Bench.Catalogue() = Screen {
 }
 
 @Composable
-private fun Bench.FilamentEditor(f: Row? = null, product: Row? = null, swatch: Row? = null) =
+fun Bench.FilamentEditor(f: Row? = null, product: Row? = null, swatch: Row? = null) =
     Screen {
         var name by
             state(

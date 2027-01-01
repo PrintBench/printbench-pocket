@@ -16,9 +16,10 @@ struct Filament: Identifiable, Decodable {
 }
 struct Spool: Identifiable, Decodable {
   let id: String
-  let location, label: String?
+  let location, label, notes: String?
   let nominalWeight, remaining: Double
   let lowStock: Bool
+  let purchaseCost, emptyWeight, lowStockThreshold: Double?
   var name: String { label ?? "Spool · " + String(id.prefix(6)) }
 }
 struct Filaments: View {
@@ -30,27 +31,36 @@ struct Filaments: View {
   @State private var pending: Removal?
   @EnvironmentObject var bench: Bench
   var body: some View {
-    Feed(path: "filaments") { (items: [Filament]) in
+    Feed(path: "filaments", panels: true) { (items: [Filament]) in
       ForEach(items) { item in
         NavigationLink {
           Inventory(item: item)
         } label: {
           HStack(spacing: 14) {
-            Circle().stroke(item.color, lineWidth: 11).frame(width: 27, height: 27).padding(7)
-              .background(.secondary.opacity(0.12), in: Circle())
+            ZStack {
+              Circle().fill(item.color.gradient)
+              ForEach(0..<6) { turn in
+                Circle().strokeBorder(.black.opacity(0.12), lineWidth: 0.6)
+                  .padding(CGFloat(turn) * 2)
+              }
+              Circle().fill(Color.panel).frame(width: 14, height: 14)
+                .overlay { Circle().strokeBorder(Color.ink.opacity(0.2), lineWidth: 2) }
+            }.frame(width: 42, height: 42).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
-              Text(item.name).font(.headline)
+              Text(item.name).font(.body.weight(.semibold))
               Text(
                 [item.brand, item.material, item.stock].compactMap { $0 }.joined(separator: " · ")
-              ).font(.caption).foregroundStyle(.secondary)
+              ).font(.footnote).foregroundStyle(Color.muted)
             }
-            Spacer()
+            Spacer(minLength: 0)
             // "0 g" would read as an empty spool rather than none at all.
             if item.spoolCount > 0 {
-              Text("\(item.remaining.formatted()) g").font(.subheadline.monospacedDigit())
+              Text("\(item.remaining.formatted()) g").font(
+                .subheadline.weight(.medium).monospacedDigit())
             }
-          }.padding(.vertical, 6)
-        }.swipeToDelete(.filament(item), pending: $pending, permitted: bench.can("filament:write"))
+          }
+        }.workshopRow().swipeToDelete(
+          .filament(item), pending: $pending, permitted: bench.can("filament:write"))
       }
     }.confirmRemoval($pending).toolbar {
       if bench.can("filament:write") {
@@ -66,7 +76,7 @@ struct Filaments: View {
             Label("Enter manually", systemImage: "pencil")
           }
         } label: {
-          Text("Add filament")
+          Label("Add filament", systemImage: "plus")
         }
       }
     }.sheet(item: $mode) { choice in
@@ -97,7 +107,7 @@ struct Inventory: View {
           VStack(alignment: .leading, spacing: 9) {
             HStack {
               Text(spool.name).font(.headline)
-              if spool.lowStock { Badge(text: "Low stock", color: .orange) }
+              if spool.lowStock { Badge(text: "Low stock", color: .warning) }
             }
             ProgressView(
               value: min(spool.remaining, spool.nominalWeight), total: spool.nominalWeight
@@ -316,23 +326,106 @@ struct NewSpool: View {
     }.pocketTitle("New spool")
   }
 }
+private struct SpoolEditor: View {
+  @EnvironmentObject private var bench: Bench
+  @Environment(\.dismiss) private var dismiss
+  let spool: Spool
+  @State private var label: String
+  @State private var location: String
+  @State private var notes: String
+
+  @State private var cost: String
+  @State private var tare: String
+  @State private var threshold: String
+
+  init(spool: Spool) {
+    _cost = State(initialValue: spool.purchaseCost.map { String($0) } ?? "")
+    _tare = State(initialValue: spool.emptyWeight.map { String($0) } ?? "")
+    _threshold = State(initialValue: spool.lowStockThreshold.map { String($0) } ?? "")
+    self.spool = spool
+    _label = State(initialValue: spool.label ?? "")
+    _location = State(initialValue: spool.location ?? "")
+    _notes = State(initialValue: spool.notes ?? "")
+  }
+
+  private func number(_ label: String, _ value: Binding<String>) -> some View {
+    LabeledContent(label) {
+      TextField("Optional", text: value).keyboardType(.decimalPad)
+        .multilineTextAlignment(.trailing).accessibilityLabel(label)
+    }
+  }
+
+  private func changes() throws -> [String: Any] {
+    var data: [String: Any] = ["label": label.nullable, "location": location.nullable, "notes": notes.nullable]
+    func update(_ key: String, _ label: String, _ raw: String, _ old: Double?, _ limit: Double) throws {
+      if raw.clean.isEmpty {
+        guard old != nil else { return }
+        guard key != "lowStockThreshold" else { throw Failure("Enter a low stock threshold.") }
+        data[key] = NSNull()
+        return
+      }
+      guard let value = Double(raw.clean.replacingOccurrences(of: ",", with: ".")),
+        (0...limit).contains(value)
+      else { throw Failure("Enter a number from 0 to \(Int(limit)) for \(label).") }
+      if value != old { data[key] = value }
+    }
+    try update("purchaseCost", "purchase cost", cost, spool.purchaseCost, 1_000_000)
+    try update("emptyWeight", "empty weight", tare, spool.emptyWeight, 100_000)
+    try update("lowStockThreshold", "low stock", threshold, spool.lowStockThreshold, 100_000)
+    return data
+  }
+
+  var body: some View {
+    Form {
+      TextField("Spool label", text: $label)
+      TextField("Location", text: $location)
+      TextField("Notes", text: $notes, axis: .vertical).lineLimit(3...8)
+      Section("Spool details") {
+        number("Purchase cost", $cost)
+        number("Empty weight (g)", $tare)
+        number("Low stock at (g)", $threshold)
+      }
+      Action("Save spool") {
+        try await bench.write("spools/" + spool.id, changes(), method: "PATCH")
+        dismiss()
+      }
+    }.pocketTitle("Edit spool")
+  }
+}
+
 struct SpoolScreen: View {
   struct History: Decodable {
     struct Change: Identifiable, Decodable {
       let id, reason, at: String
       let amount: Double
     }
+    struct PrintUse: Identifiable, Decodable {
+      let id, status, at: String
+      let model: ModelLink
+      let grams: Double
+    }
     let spool: Spool
     let changes: [Change]
+    let prints: [PrintUse]?
   }
   @EnvironmentObject var bench: Bench
   let spool: Spool
+  @Environment(\.dismiss) private var dismiss
+  @State private var pending: Removal?
+  @State private var currentName: String?
   @FocusState private var measuring: Bool
   @State var grams: Double?
   var body: some View {
     Detail(path: "spools/" + spool.id + "/history") { (history: History) in
       LabeledContent("Remaining", value: history.spool.remaining.formatted() + " g")
+        .onChange(of: history.spool.name, initial: true) { _, name in currentName = name }
+      if let location = history.spool.location { LabeledContent("Location", value: location) }
+      if let notes = history.spool.notes { Text(notes) }
+      if let cost = history.spool.purchaseCost { LabeledContent("Purchase cost", value: cost.formatted()) }
+      if let weight = history.spool.emptyWeight { LabeledContent("Empty weight", value: weight.formatted() + " g") }
+      if let low = history.spool.lowStockThreshold { LabeledContent("Low stock at", value: low.formatted() + " g") }
       if bench.can("filament:write") {
+        NavigationLink("Edit spool") { SpoolEditor(spool: history.spool) }
         Section("Update stock") {
           TextField("Net filament weight (g)", value: $grams, format: .number).keyboardType(
             .decimalPad
@@ -345,6 +438,18 @@ struct SpoolScreen: View {
           }.disabled((grams ?? -1) < 0)
         }
       }
+      if let prints = history.prints {
+        Section("Print usage") {
+          if prints.isEmpty { Text("No prints recorded").foregroundStyle(.secondary) }
+          ForEach(prints) { use in
+            VStack(alignment: .leading, spacing: 4) {
+              LabeledContent(use.model.name, value: use.grams.formatted() + " g")
+              Text(String(use.at.prefix(10)) + " · " + (use.status == "in_progress"
+                ? "In progress · Estimated" : use.status.capitalized)).font(.caption).foregroundStyle(.secondary)
+            }
+          }
+        }
+      }
       Section("Stock changes") {
         ForEach(history.changes) { change in
           LabeledContent {
@@ -355,6 +460,9 @@ struct SpoolScreen: View {
           }
         }
       }
-    }.pocketTitle(spool.name)
+      if bench.can("filament:write") {
+        Button("Archive spool", role: .destructive) { pending = .spool(history.spool) }
+      }
+    }.confirmRemoval($pending) { dismiss() }.pocketTitle(currentName ?? spool.name)
   }
 }
