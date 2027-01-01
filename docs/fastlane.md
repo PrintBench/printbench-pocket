@@ -43,8 +43,9 @@ Android reruns ScreenTest even with a warm Gradle cache. iOS uses a new
 temporary iPhone 17 simulator, runs the shared scheme's Debug UI tests and
 exports named attachments from `fastlane/output/Workshop.xcresult`. The test
 uses fixed demo dates and bypasses saved credentials on the welcome screen.
-It checks real tab taps and queue filtering, then launches directly into each
-secondary tab for capture so that tab transitions cannot affect the images.
+It checks navigation from Workshop, real tab taps and queue filtering, then
+launches directly into each of the five tabs for capture. This keeps the
+transition from Workshop out of the translucent Models search bar.
 The simulator clock uses 10:41 to avoid a locale-dependent leading zero.
 Its position can still vary between hosts. Keep the full status bar in the
 comparison and use the hosted simulator captures for CI references.

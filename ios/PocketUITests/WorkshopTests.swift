@@ -205,7 +205,6 @@ final class WorkshopTests: XCTestCase {
     let pencilCup = find("Hex pencil cup")
     let gear = find("Planetary gear")
     XCTAssertLessThan(pencilCup.frame.minY, gear.frame.minY)
-    capture("models")
     vase.tap()
     XCTAssertTrue(app.navigationBars["Model"].waitForExistence(timeout: 5))
     capture("model-details")
@@ -231,15 +230,22 @@ final class WorkshopTests: XCTestCase {
       }
     }
 
-    // Exercise real tab taps above, but capture the resting tab bar without
-    // carrying the previous tab's glass animation into the next screenshot.
-    for (index, item) in tabs.enumerated() {
+    // Keep navigation coverage above. Launch each tab directly for its reference
+    // so the Workshop transition cannot affect the glass behind Models search.
+    let captures = [("Models", "Helix vase")] + tabs
+    for (index, item) in captures.enumerated() {
       let (tab, content) = item
-      app.launchEnvironment["POCKET_INITIAL_TAB"] = String(index + 1)
+      app.launchEnvironment["POCKET_INITIAL_TAB"] = String(index)
       app.launch()
       XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 5))
       XCTAssertTrue(app.tabBars.buttons[tab].isSelected)
       _ = find(content)
+      if tab == "Models" {
+        XCTAssertTrue(searchField.waitForExistence(timeout: 5))
+        let cup = find("Hex pencil cup")
+        let gear = find("Planetary gear")
+        XCTAssertLessThan(cup.frame.minY, gear.frame.minY)
+      }
       capture(tab.lowercased())
     }
 
