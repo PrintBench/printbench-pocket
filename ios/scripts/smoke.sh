@@ -13,7 +13,7 @@ xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device"
 xcrun simctl status_bar "$device" override --time 10:41
 test_status=0
-xcodebuild -quiet -project 'PrintBench Pocket.xcodeproj' -scheme Pocket \
+xcodebuild -project 'PrintBench Pocket.xcodeproj' -scheme Pocket \
   -configuration Debug -destination "platform=iOS Simulator,id=$device" \
   -derivedDataPath "${DERIVED_DATA_PATH:-$PWD/DerivedData}" \
   -parallel-testing-enabled NO -resultBundlePath "$result" test || test_status=$?

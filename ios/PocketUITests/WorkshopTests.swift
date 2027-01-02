@@ -119,7 +119,7 @@ final class WorkshopTests: XCTestCase {
     XCTAssertTrue(photos.waitForExistence(timeout: 5))
     photos.tap()
     XCTAssertTrue(app.buttons["Choose photo"].waitForExistence(timeout: 5))
-    app.navigationBars.buttons.firstMatch.tap()
+    app.navigationBars["Print photos"].buttons.firstMatch.tap()
     let notes = app.descendants(matching: .any)["print-notes"]
     XCTAssertTrue(notes.waitForExistence(timeout: 5))
     notes.tap()
@@ -184,7 +184,7 @@ final class WorkshopTests: XCTestCase {
         tabBar.buttons["More"].tap()
         let moreList = app.tables.firstMatch
         if !moreList.exists {
-          app.navigationBars["More"].buttons["Back"].tap()
+          app.navigationBars["More"].buttons.firstMatch.tap()
         }
         let row = moreList.cells[title]
         if row.exists {
@@ -447,7 +447,7 @@ final class WorkshopTests: XCTestCase {
     XCTAssertTrue(app.staticTexts.matching(note).firstMatch.waitForExistence(timeout: 5))
     XCTAssertFalse(app.buttons["Start Live Activity"].exists)
 
-    app.navigationBars.buttons.firstMatch.tap()
+    app.navigationBars["Garage Ender"].buttons.firstMatch.tap()
     app.staticTexts["Voron 2.4"].tap()
     XCTAssertTrue(app.staticTexts["Ready"].waitForExistence(timeout: 5))
     XCTAssertTrue(app.buttons["Start Live Activity"].exists)
@@ -472,7 +472,7 @@ final class WorkshopTests: XCTestCase {
     XCTAssertFalse(undo.exists)
     record.tap()
     XCTAssertTrue(undo.waitForExistence(timeout: 5))
-    app.navigationBars.buttons.firstMatch.tap()
+    app.navigationBars["Bench P1S"].buttons.firstMatch.tap()
     XCTAssertTrue(app.staticTexts["Clean the X-axis carbon rods"].waitForExistence(timeout: 5))
     XCTAssertFalse(fans.exists)
 
