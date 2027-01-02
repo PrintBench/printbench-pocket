@@ -228,7 +228,6 @@ final class WorkshopTests: XCTestCase {
     XCTAssertLessThan(pencilCup.frame.minY, gear.frame.minY)
     vase.tap()
     XCTAssertTrue(app.navigationBars["Model"].waitForExistence(timeout: 5))
-    capture("model-details")
     openTab("Workshop")
     XCTAssertTrue(app.navigationBars["Workshop"].waitForExistence(timeout: 5))
     openTab("Models")
@@ -260,7 +259,7 @@ final class WorkshopTests: XCTestCase {
     }
 
     // Keep navigation coverage above. Launch each tab directly for its reference
-    // so the Workshop transition cannot affect the glass behind Models search.
+    // so the Workshop transition cannot affect the glass on Models or its detail screen.
     let captures = [("Models", "Helix vase")] + tabs
     for (index, item) in captures.enumerated() {
       let (tab, content) = item
@@ -270,7 +269,7 @@ final class WorkshopTests: XCTestCase {
       let tabBar = app.tabBars.firstMatch
       let button = tabBar.buttons[tab]
       XCTAssertTrue((button.exists ? button : tabBar.buttons["More"]).isSelected)
-      _ = find(content)
+      let row = find(content)
       if tab == "Models" {
         XCTAssertTrue(searchField.waitForExistence(timeout: 5))
         let cup = find("Hex pencil cup")
@@ -278,6 +277,11 @@ final class WorkshopTests: XCTestCase {
         XCTAssertLessThan(cup.frame.minY, gear.frame.minY)
       }
       capture(tab.lowercased())
+      if tab == "Models" {
+        row.tap()
+        XCTAssertTrue(app.navigationBars["Model"].waitForExistence(timeout: 5))
+        capture("model-details")
+      }
     }
 
     app.launchEnvironment.removeValue(forKey: "POCKET_INITIAL_TAB")
