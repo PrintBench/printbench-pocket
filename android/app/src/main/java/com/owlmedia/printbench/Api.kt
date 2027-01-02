@@ -76,7 +76,10 @@ interface Api {
 
     suspend fun image(id: String): ByteArray
 
-    suspend fun printPhoto(printId: String, photoId: String): ByteArray =
+    /** Whether the server has a method at a path, so a feature can wait for one that does. */
+    suspend fun allows(method: String, path: String): Boolean = false
+
+    suspend fun printPhoto(printId: String, photoId: String, thumbnail: Boolean = false): ByteArray =
         error("Print photos are unavailable.")
 
     suspend fun uploadPhoto(printId: String, jpeg: ByteArray, key: UUID): String =
@@ -112,6 +115,7 @@ class Remote(override val server: String, private val token: String) : Api {
         method: String,
         body: Row?,
         photo: Pair<ByteArray, UUID>? = null,
+        inspect: (Response) -> Unit = {},
     ) =
         withContext(Dispatchers.IO) {
             val url =
@@ -185,13 +189,27 @@ class Remote(override val server: String, private val token: String) : Api {
                         },
                     )
                 }
+                inspect(response)
                 if (method == "GET" && path.startsWith("models/")) storage?.capture(path, data)
                 data
             }
         }
 
-    override suspend fun printPhoto(printId: String, photoId: String) =
-        bytes("prints/$printId/photos/$photoId", emptyMap(), "GET", null)
+    override suspend fun allows(method: String, path: String): Boolean {
+        var allowed = emptyList<String>()
+        bytes(path, emptyMap(), "OPTIONS", null) { response ->
+            allowed = response.headers("Allow").flatMap { it.split(',') }.map { it.trim().uppercase() }
+        }
+        return method in allowed
+    }
+
+    override suspend fun printPhoto(printId: String, photoId: String, thumbnail: Boolean) =
+        bytes(
+            "prints/$printId/photos/$photoId",
+            if (thumbnail) mapOf("variant" to "thumb") else emptyMap(),
+            "GET",
+            null,
+        )
 
     override suspend fun uploadPhoto(printId: String, jpeg: ByteArray, key: UUID): String {
         val data = bytes("prints/$printId/photos", emptyMap(), "POST", null, jpeg to key)

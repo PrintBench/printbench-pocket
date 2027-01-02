@@ -148,9 +148,8 @@ class ScreenTest {
         tap("Prints")
         tap("In progress")
         ui.onNodeWithText("Print notes").performTextInput("Clean edges")
-        ui.onNodeWithText("Print photos").performScrollTo().performClick()
-        ui.onNodeWithText("Choose photo").assertIsDisplayed()
-        back()
+        ui.onNodeWithContentDescription("Add photos to Helix vase").performScrollTo()
+            .assertIsDisplayed().assertHasClickAction()
         ui.onNodeWithText("Slicer settings").performScrollTo().performClick()
         ui.onNodeWithText("Profile").performScrollTo().performTextInput("Fine")
         ui.onNodeWithText("Save print").performScrollTo().performClick()
@@ -158,6 +157,33 @@ class ScreenTest {
         ui.onNodeWithText("Clean edges").assertExists()
         ui.onNodeWithText("Slicer settings").performScrollTo().performClick()
         ui.onNodeWithText("Fine").assertExists()
+    }
+
+    @Test
+    fun printPhotosOpenFromHistoryAndCanBeRemoved() {
+        val card = hasContentDescription("Photo 1 of 1, Planetary gear")
+        fun appears(matcher: SemanticsMatcher) =
+            ui.waitUntil(timeoutMillis = 5_000) {
+                ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+            }
+        tap("Prints")
+        appears(card)
+        ui.onNodeWithContentDescription("Add photos to Planetary gear").assertHasClickAction()
+        ui.onNode(card).performClick()
+        ui.onNodeWithText("Print photos").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Add photos").assertIsDisplayed()
+        val photo = ui.onNodeWithContentDescription("Photo 1 of 1")
+        photo.performTouchInput { longClick() }
+        tap("Remove photo")
+        tap("Cancel")
+        photo.assertIsDisplayed()
+        photo.performClick()
+        ui.onNodeWithContentDescription("Remove photo").performClick()
+        tap("Remove")
+        appears(hasText("No photos yet"))
+        back()
+        ui.onNode(card).assertDoesNotExist()
+        ui.onNodeWithContentDescription("Add photos to Planetary gear").assertExists()
     }
 
     @Test
@@ -191,6 +217,11 @@ class ScreenTest {
         tap("Lagoon · 01")
         ui.onNodeWithText("Record measurement").assertExists()
         tap("Prints")
+        ui.waitUntil(timeoutMillis = 5_000) {
+            ui.onAllNodesWithContentDescription("Photo 1 of 1, Ribbed planter")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        waitForThumbnails()
         screenshot("prints")
         ui.onNodeWithText("In progress").assertExists()
         tap("Printers")

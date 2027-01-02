@@ -1,4 +1,3 @@
-import PhotosUI
 import SwiftUI
 
 struct Run: Decodable, Identifiable {
@@ -80,6 +79,8 @@ struct History: View {
   var printerID: String? = nil
   @State var outcome = ""
   @State private var totals: PrintTotals?
+  @State private var viewing: PrintPhotoTarget?
+  @State private var adding: PrintPhotoTarget?
   private var scope: [String: String] {
     if let printerID { return ["printerId": printerID] }
     return modelID.map { ["modelPublicId": $0] } ?? [:]
@@ -88,6 +89,10 @@ struct History: View {
     var params = scope
     if !outcome.isEmpty { params["status"] = outcome }
     return params
+  }
+  private func refresh() async {
+    bench.printPhotos.refresh()
+    await refreshTotals()
   }
   private func refreshTotals() async {
     guard printerID == nil else { return }
@@ -106,7 +111,7 @@ struct History: View {
           }
         }.labelsHidden().accessibilityLabel("Filter prints")
       }.padding(.horizontal, 16)
-      Feed(path: "prints", query: query, panels: true, refreshed: refreshTotals) { [totals] (runs: [Run]) in
+      Feed(path: "prints", query: query, panels: true, refreshed: refresh) { [totals] (runs: [Run]) in
         if outcome.isEmpty, let totals {
           VStack(alignment: .leading, spacing: 6) {
             Text("\(totals.total) \(totals.total == 1 ? "print" : "prints")")
@@ -125,43 +130,50 @@ struct History: View {
           }.font(.subheadline).workshopRow()
         }
         ForEach(runs) { run in
-          NavigationLink {
-            PrintEditor(run: run)
-          } label: {
-            VStack(alignment: .leading, spacing: 8) {
-              HStack(alignment: .firstTextBaseline) {
-                Text(run.model.name).font(.body.weight(.semibold)).foregroundStyle(Color.ink)
-                Spacer(minLength: 4)
-                Badge(
-                  text: run.status,
-                  color: run.status == "success"
-                    ? .positive
-                    : run.status == "failed" ? .critical : run.status == "partial" ? .warning : .bench
-                )
-              }
-              if let printer = run.printerName {
-                Label(printer, systemImage: "printer").font(.subheadline)
-              }
-              TagLayout {
-                if let date = Date(timestamp: run.createdAt) {
-                  Text(date, format: .dateTime.day().month(.abbreviated).year())
-                } else {
-                  Text(String(run.createdAt.prefix(10)))
+          VStack(alignment: .leading, spacing: 0) {
+            NavigationLink {
+              PrintEditor(run: run)
+            } label: {
+              VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                  Text(run.model.name).font(.body.weight(.semibold)).foregroundStyle(Color.ink)
+                  Spacer(minLength: 4)
+                  Badge(
+                    text: run.status,
+                    color: run.status == "success"
+                      ? .positive
+                      : run.status == "failed" ? .critical : run.status == "partial" ? .warning : .bench
+                  )
                 }
-                if let minutes = run.durationMinutes {
-                  Label("\(minutes) min", systemImage: "clock")
+                if let printer = run.printerName {
+                  Label(printer, systemImage: "printer").font(.subheadline)
                 }
-                if let grams = run.filamentUsed {
-                  Label("\(grams.formatted()) g", systemImage: "scalemass")
-                }
-              }.font(.caption.monospacedDigit())
-            }.labelStyle(CardLabel()).foregroundStyle(Color.muted)
+                TagLayout {
+                  if let date = Date(timestamp: run.createdAt) {
+                    Text(date, format: .dateTime.day().month(.abbreviated).year())
+                  } else {
+                    Text(String(run.createdAt.prefix(10)))
+                  }
+                  if let minutes = run.durationMinutes {
+                    Label("\(minutes) min", systemImage: "clock")
+                  }
+                  if let grams = run.filamentUsed {
+                    Label("\(grams.formatted()) g", systemImage: "scalemass")
+                  }
+                }.font(.caption.monospacedDigit())
+              }.labelStyle(CardLabel()).foregroundStyle(Color.muted)
+            }
+            PrintPhotoStrip(
+              store: bench.printPhotos, run: PrintPhotoTarget(run), viewing: $viewing,
+              adding: $adding)
           }.workshopRow()
         }
       }.id(query)
     }
     // Totals belong to the history screen. Replacing the filtered feed must not cancel them.
     .task(id: bench.revision) { await refreshTotals() }
+    .showsPrintPhotos($viewing)
+    .addsPrintPhotos(to: $adding)
   }
 }
 struct PrintEditor: View {
@@ -189,6 +201,8 @@ struct PrintEditor: View {
     return fields
   }
   @State var choosing = false
+  @State private var viewing: PrintPhotoTarget?
+  @State private var adding: PrintPhotoTarget?
   init(model: Model? = nil, run: Run? = nil, template: Run? = nil) {
     self.template = template
     self.model = model
@@ -381,7 +395,9 @@ struct PrintEditor: View {
       }
       Section("Photos") {
         if let run {
-          NavigationLink("Print photos") { PrintPhotos(run: run) }
+          PrintPhotoStrip(
+            store: bench.printPhotos, run: PrintPhotoTarget(run), detailed: true,
+            viewing: $viewing, adding: $adding)
         } else {
           Text("Save this print, then open it in Prints to add photos.").foregroundStyle(.secondary)
         }
@@ -426,6 +442,8 @@ struct PrintEditor: View {
         TrackButton(target: .init(source: .prints, id: run.id, name: run.model.name))
       }
     }.scrollDismissesKeyboard(.immediately).pocketTitle(run == nil ? "Log print" : "Print details")
+      .showsPrintPhotos($viewing)
+      .addsPrintPhotos(to: $adding)
       .toolbar {
         if edit {
           ToolbarItem(placement: .confirmationAction) {
@@ -478,142 +496,5 @@ struct PrintEditor: View {
           }.pocketTitle("Choose filament").toolbar { Button("Cancel") { choosing = false } }
         }
       }
-  }
-}
-
-private struct PrintPhotos: View {
-  @EnvironmentObject var bench: Bench
-  let run: Run
-  private struct Photo: Identifiable, Decodable {
-    let id: String
-    let caption: String?
-  }
-  @State private var photos: [Photo]?
-  @State private var loadFailure: String?
-  @State private var uploadKey = UUID()
-  @State private var uploading = false
-  @State private var selection: PhotosPickerItem?
-  @State private var jpeg: Data?
-  @State private var message = ""
-  @State private var refresh = 0
-  private var path: String { "prints/" + run.id + "/photos" }
-
-  var body: some View {
-    VStack {
-      Text(run.model.name).font(.headline)
-      if bench.can("print:write") && (bench.api.isDemo || photos != nil) {
-        PhotosPicker("Choose photo", selection: $selection, matching: .images)
-          .disabled(uploading)
-          .task(id: selection) {
-            jpeg = nil
-            guard let selection else { return }
-            do {
-              guard let bytes = try await selection.loadTransferable(type: Data.self),
-                let source = CGImageSourceCreateWithData(bytes as CFData, nil),
-                let image = CGImageSourceCreateThumbnailAtIndex(
-                  source, 0,
-                  [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 3072,
-                  ] as CFDictionary),
-                let data = UIImage(cgImage: image).jpegData(compressionQuality: 0.9)
-              else { throw Failure("Choose a readable image.") }
-              try Task.checkCancellation()
-              uploadKey = UUID()
-              jpeg = data
-              message = ""
-            } catch { if !Task.isCancelled { message = error.localizedDescription } }
-          }
-        if let jpeg {
-          HStack {
-            if let preview = UIImage(data: jpeg) {
-              Image(uiImage: preview).resizable().scaledToFit().frame(height: 80)
-                .accessibilityLabel("Selected print photo")
-            }
-            Action(bench.api.isDemo ? "Add to demo" : "Upload to this print") {
-              if bench.api.isDemo {
-                bench.demoPhotos[run.id, default: []].append(jpeg)
-              } else {
-                uploading = true
-                defer { uploading = false }
-                let bytes = try await bench.api.data(path, method: "POST", photo: (jpeg, uploadKey))
-                struct Receipt: Decodable { let id: String }
-                let _: Receipt = try bench.api.decode(bytes)
-                refresh += 1
-              }
-              selection = nil
-              self.jpeg = nil
-              message = "Photo added to this print."
-            }
-          }
-        }
-      }
-      if !message.isEmpty { Text(message).font(.footnote) }
-      if bench.api.isDemo {
-        ScrollView {
-          ForEach(Array((bench.demoPhotos[run.id] ?? []).enumerated()), id: \.offset) { _, data in
-            if let image = UIImage(data: data) { Image(uiImage: image).resizable().scaledToFit() }
-          }
-        }
-      } else {
-        if let loadFailure {
-          Text(loadFailure).foregroundStyle(.secondary)
-          Button("Retry") { refresh += 1 }
-        }
-        if let photos {
-          if photos.isEmpty {
-            ContentUnavailableView("No photos yet", systemImage: "photo.on.rectangle")
-          } else {
-            ScrollView {
-              LazyVStack(spacing: 16) {
-                ForEach(photos) { photo in
-                  PrintPhotoImage(path: path + "/" + photo.id, caption: photo.caption)
-                }
-              }
-            }.refreshable { await load() }
-          }
-        } else if loadFailure == nil {
-          ProgressView()
-        }
-      }
-    }.padding().pocketTitle("Print photos")
-      .task(id: refresh) { if !bench.api.isDemo { await load() } }
-  }
-
-  private func load() async {
-    loadFailure = nil
-    do { photos = try await bench.api.every(path) } catch {
-      if !Task.isCancelled { loadFailure = error.localizedDescription }
-    }
-  }
-}
-
-private struct PrintPhotoImage: View {
-  @EnvironmentObject var bench: Bench
-  let path: String
-  let caption: String?
-  @State private var image: UIImage?
-  @State private var failed = false
-  @State private var retry = 0
-
-  var body: some View {
-    VStack {
-      if let image {
-        Image(uiImage: image).resizable().scaledToFit().accessibilityLabel(caption ?? "Print photo")
-        if let caption { Text(caption).font(.caption) }
-      } else if failed {
-        Button("Retry photo") { retry += 1 }
-      } else {
-        ProgressView().frame(height: 180)
-      }
-    }.task(id: retry) {
-      failed = false
-      do {
-        let data = try await bench.api.data(path)
-        image = UIImage(data: data)
-        failed = image == nil
-      } catch { if !Task.isCancelled { failed = true } }
-    }.onDisappear { image = nil }
   }
 }

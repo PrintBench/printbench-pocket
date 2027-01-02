@@ -24,6 +24,13 @@
     private var models: [Row] = []
     private var requests: [Row] = []
     private var prints: [Row] = []
+    /// By print, newest first. Each starts as gallery artwork and stays in memory.
+    private lazy var photos: [String: [(id: String, image: Data)]] = [
+      "r1": "Gear", "r2": "Planter", "r4": "Shade",
+    ].mapValues { name in
+      let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "DemoArt")
+      return url.flatMap { try? Data(contentsOf: $0) }.map { [(id: name, image: $0)] } ?? []
+    }
     private var filaments: [Row] = []
     private var spools: [Row] = []
     private var changes: [String: [Row]] = [:]
@@ -213,7 +220,8 @@
       upkeep[printer]?["tasks"] = tasks
     }
 
-    func respond(_ path: String, query: [String: String], method: String, body: Row) throws -> Data
+    func respond(_ path: String, query: [String: String], method: String, body: Row, photo: Data? = nil)
+      throws -> Data
     {
       let parts = path.components(separatedBy: "/")
       let id = parts.count > 1 ? parts[1] : ""
@@ -223,6 +231,9 @@
           let url = Bundle.main.url(forResource: id, withExtension: "png", subdirectory: "DemoArt")
         else { throw Failure("Preview unavailable.") }
         return try Data(contentsOf: url)
+      }
+      if parts.count > 2, parts[0] == "prints", parts[2] == "photos" {
+        return try printPhotos(id, parts.count > 3 ? parts[3] : nil, method: method, adding: photo)
       }
       let result: Row
       if method == "POST", path == "imports" {
@@ -265,6 +276,28 @@
       return try JSONSerialization.data(withJSONObject: result)
     }
 
+    private func printPhotos(_ run: String, _ id: String?, method: String, adding photo: Data?)
+      throws -> Data
+    {
+      let current = photos[run] ?? []
+      switch (method, id) {
+      case ("GET", nil):
+        return try JSONSerialization.data(withJSONObject: ["data": current.map { ["id": $0.id] }])
+      case ("GET", let id?):
+        guard let match = current.first(where: { $0.id == id }) else { break }
+        return match.image
+      case ("POST", nil):
+        guard let photo else { break }
+        let key = UUID().uuidString
+        photos[run] = [(id: key, image: photo)] + current
+        return try JSONSerialization.data(withJSONObject: ["id": key])
+      case ("DELETE", let id?):
+        photos[run] = current.filter { $0.id != id }
+        return Data()
+      default: break
+      }
+      throw Failure("Photo not found.")
+    }
     private func model(_ row: Row) -> Row? {
       models.first { $0["publicId"] as? String == row["modelPublicId"] as? String }
     }
