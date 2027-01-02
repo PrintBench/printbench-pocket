@@ -22,14 +22,9 @@ final class DeviceData {
     WidgetCenter.shared.reloadTimelines(ofKind: "Workshop")
   }
 
-  static func hideWidget() {
-    lock.withLock { group?.removeObject(forKey: "workshop") }
-    WidgetCenter.shared.reloadTimelines(ofKind: "Workshop")
-  }
-
   func widget(_ key: String, _ value: String?) {
     Self.lock.withLock {
-      guard owner == Self.generation, !UserDefaults.standard.bool(forKey: "pocketAppLock") else { return }
+      guard owner == Self.generation else { return }
       var values = Self.group?.dictionary(forKey: "workshop") as? [String:String] ?? [:]
       values[key] = value
       values["checked"] = Date.now.formatted(date: .abbreviated, time: .shortened)

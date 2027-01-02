@@ -151,37 +151,9 @@ struct Dashboard: View {
     #endif
     return -1
   }()
-  @ViewBuilder private var workspace: some View {
-    if tab == -1 {
-      NavigationStack {
-        WorkshopOverview().pocketTitle("Workshop").toolbar {
-          ToolbarItem(placement: .topBarLeading) { connection }
-        }
-      }.safeAreaInset(edge: .bottom, spacing: 0) {
-        HStack(spacing: 0) {
-          destination("Models", "cube", 0)
-          destination("Queue", "list.clipboard", 1)
-          destination("Filaments", "circle.circle", 2)
-          destination("Prints", "clock.arrow.circlepath", 3)
-          destination("Printers", "printer", 4)
-        }.padding(.vertical, 6).background(.bar)
-      }
-    } else {
-      tabs
-    }
-  }
-
-  private func destination(_ name: String, _ icon: String, _ index: Int) -> some View {
-    Button { tab = index } label: {
-      VStack(spacing: 4) {
-        Image(systemName: icon).font(.body)
-        Text(name).font(.caption2).minimumScaleFactor(0.7)
-      }.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-    }.foregroundStyle(Color.ink).accessibilityLabel(name)
-  }
-
   private var tabs: some View {
     TabView(selection: $tab) {
+      section("Workshop", "square.grid.2x2", nil, -1) { WorkshopOverview() }
       section("Models", "cube", "model:read", 0) { Models() }
       section("Queue", "list.clipboard", "queue:read", 1) { QueueScreen() }
       section("Filaments", "circle.circle", "filament:read", 2) { Filaments() }
@@ -192,7 +164,7 @@ struct Dashboard: View {
   }
 
   var body: some View {
-    workspace.onAppear { receiveAction() }
+    tabs.onAppear { receiveAction() }
       .onChange(of: actions.action) { _, _ in receiveAction() }
       .onChange(of: phase) { _, _ in receiveAction() }
       .sheet(item: $destination, onDismiss: receiveAction) { target in
@@ -293,17 +265,17 @@ struct Dashboard: View {
     }.accessibilityLabel("Connection")
   }
   func section<Content: View>(
-    _ title: String, _ icon: String, _ scope: String, _ tag: Int,
+    _ title: String, _ icon: String, _ scope: String?, _ tag: Int,
     @ViewBuilder content: () -> Content
   ) -> some View {
     NavigationStack {
       Group {
-        if bench.can(scope) {
-          content()
-        } else {
+        if let scope, !bench.can(scope) {
           ContentUnavailableView(
             "Permission needed", systemImage: "lock",
             description: Text("Reconnect with \(scope) access."))
+        } else {
+          content()
         }
       }
       .pocketTitle(title).toolbar {

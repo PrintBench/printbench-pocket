@@ -119,7 +119,7 @@ final class WorkshopTests: XCTestCase {
     XCTAssertTrue(photos.waitForExistence(timeout: 5))
     photos.tap()
     XCTAssertTrue(app.buttons["Choose photo"].waitForExistence(timeout: 5))
-    app.navigationBars.buttons.firstMatch.tap()
+    app.navigationBars["Print photos"].buttons.firstMatch.tap()
     let notes = app.descendants(matching: .any)["print-notes"]
     XCTAssertTrue(notes.waitForExistence(timeout: 5))
     notes.tap()
@@ -175,7 +175,28 @@ final class WorkshopTests: XCTestCase {
     app.launchArguments = ["-PocketUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
     app.launch()
     XCTAssertTrue(app.navigationBars["Workshop"].waitForExistence(timeout: 8))
-    app.buttons["Models"].tap()
+    func openTab(_ title: String) {
+      let tabBar = app.tabBars.firstMatch
+      let button = tabBar.buttons[title]
+      if button.exists {
+        button.tap()
+      } else {
+        tabBar.buttons["More"].tap()
+        let moreList = app.tables.firstMatch
+        if !moreList.exists {
+          app.navigationBars["More"].buttons.firstMatch.tap()
+        }
+        let row = moreList.cells[title]
+        if row.exists {
+          row.tap()
+        } else {
+          moreList.cells.containing(.staticText, identifier: title).firstMatch.tap()
+        }
+      }
+    }
+
+    XCTAssertTrue(app.tabBars.buttons["Workshop"].isSelected)
+    openTab("Models")
 
     func find(_ text: String) -> XCUIElement {
       let item = app.descendants(matching: .any)
@@ -207,7 +228,10 @@ final class WorkshopTests: XCTestCase {
     XCTAssertLessThan(pencilCup.frame.minY, gear.frame.minY)
     vase.tap()
     XCTAssertTrue(app.navigationBars["Model"].waitForExistence(timeout: 5))
-    capture("model-details")
+    openTab("Workshop")
+    XCTAssertTrue(app.navigationBars["Workshop"].waitForExistence(timeout: 5))
+    openTab("Models")
+    XCTAssertTrue(app.navigationBars["Model"].waitForExistence(timeout: 5))
     app.navigationBars.buttons.firstMatch.tap()
 
     let searchField = app.searchFields["Search all models"]
@@ -220,7 +244,7 @@ final class WorkshopTests: XCTestCase {
       ("Prints", "Studio MK4S"), ("Printers", "Voron 2.4")
     ]
     for (tab, content) in tabs {
-      app.tabBars.buttons[tab].tap()
+      openTab(tab)
       XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 5))
       _ = find(content)
       if tab == "Queue" {
@@ -228,18 +252,24 @@ final class WorkshopTests: XCTestCase {
         _ = find("Pleated shade")
         XCTAssertFalse(vase.exists)
       }
+      openTab("Workshop")
+      XCTAssertTrue(app.navigationBars["Workshop"].waitForExistence(timeout: 5))
+      XCTAssertTrue(app.tabBars.buttons["Workshop"].isSelected)
+      _ = find("Active prints")
     }
 
     // Keep navigation coverage above. Launch each tab directly for its reference
-    // so the Workshop transition cannot affect the glass behind Models search.
+    // so the Workshop transition cannot affect the glass on Models or its detail screen.
     let captures = [("Models", "Helix vase")] + tabs
     for (index, item) in captures.enumerated() {
       let (tab, content) = item
       app.launchEnvironment["POCKET_INITIAL_TAB"] = String(index)
       app.launch()
       XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 5))
-      XCTAssertTrue(app.tabBars.buttons[tab].isSelected)
-      _ = find(content)
+      let tabBar = app.tabBars.firstMatch
+      let button = tabBar.buttons[tab]
+      XCTAssertTrue((button.exists ? button : tabBar.buttons["More"]).isSelected)
+      let row = find(content)
       if tab == "Models" {
         XCTAssertTrue(searchField.waitForExistence(timeout: 5))
         let cup = find("Hex pencil cup")
@@ -247,6 +277,11 @@ final class WorkshopTests: XCTestCase {
         XCTAssertLessThan(cup.frame.minY, gear.frame.minY)
       }
       capture(tab.lowercased())
+      if tab == "Models" {
+        row.tap()
+        XCTAssertTrue(app.navigationBars["Model"].waitForExistence(timeout: 5))
+        capture("model-details")
+      }
     }
 
     app.launchEnvironment.removeValue(forKey: "POCKET_INITIAL_TAB")
@@ -416,7 +451,7 @@ final class WorkshopTests: XCTestCase {
     XCTAssertTrue(app.staticTexts.matching(note).firstMatch.waitForExistence(timeout: 5))
     XCTAssertFalse(app.buttons["Start Live Activity"].exists)
 
-    app.navigationBars.buttons.firstMatch.tap()
+    app.navigationBars["Garage Ender"].buttons.firstMatch.tap()
     app.staticTexts["Voron 2.4"].tap()
     XCTAssertTrue(app.staticTexts["Ready"].waitForExistence(timeout: 5))
     XCTAssertTrue(app.buttons["Start Live Activity"].exists)
@@ -441,7 +476,7 @@ final class WorkshopTests: XCTestCase {
     XCTAssertFalse(undo.exists)
     record.tap()
     XCTAssertTrue(undo.waitForExistence(timeout: 5))
-    app.navigationBars.buttons.firstMatch.tap()
+    app.navigationBars["Bench P1S"].buttons.firstMatch.tap()
     XCTAssertTrue(app.staticTexts["Clean the X-axis carbon rods"].waitForExistence(timeout: 5))
     XCTAssertFalse(fans.exists)
 

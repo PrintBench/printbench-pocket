@@ -20,7 +20,6 @@ import kotlinx.coroutines.*
 import org.json.JSONArray
 
 private fun Context.snapshot() = getSharedPreferences("workshop", Context.MODE_PRIVATE)
-private fun Context.hidden() = getSharedPreferences("app_lock", Context.MODE_PRIVATE).getBoolean("enabled", false)
 private fun timestamp(time: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(time))
 
 class WorkshopWidget : AppWidgetProvider() {
@@ -30,9 +29,10 @@ class WorkshopWidget : AppWidgetProvider() {
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context) ?: return
             val provider = ComponentName(context, WorkshopWidget::class.java)
-            if (manager.getAppWidgetIds(provider).isEmpty()) return
+            val ids = manager.getAppWidgetIds(provider)
+            if (ids.isEmpty()) return
             val views = RemoteViews(context.packageName, R.layout.workshop)
-            val data = if (context.hidden()) emptyMap() else context.snapshot().all
+            val data = context.snapshot().all
             val counts = listOf("Open", "Low stock", "Maintenance due", "Tracking").mapNotNull { key ->
                 data[key]?.let { "$key   $it" }
             }
@@ -40,12 +40,7 @@ class WorkshopWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.checked, data["checked"]?.toString().orEmpty())
             views.setOnClickPendingIntent(R.id.workshop, PendingIntent.getActivity(
                 context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
-            manager.updateAppWidget(provider, views)
-        }
-
-        fun hide(context: Context) {
-            context.snapshot().edit().clear().apply()
-            refresh(context)
+            manager.updateAppWidget(ids, views)
         }
     }
 }
@@ -61,12 +56,13 @@ class DeviceData(private val context: Context) {
         @Synchronized fun reset(context: Context) {
             DeviceData(context).enable(false)
             generation++
-            WorkshopWidget.hide(context)
+            context.snapshot().edit().clear().apply()
+            WorkshopWidget.refresh(context)
         }
     }
 
     fun widget(key: String, value: String?) = synchronized(Companion) {
-        if (owner != generation || context.hidden()) return@synchronized
+        if (owner != generation) return@synchronized
         context.snapshot().edit().putString(key, value).putString("checked", timestamp(System.currentTimeMillis())).apply()
         WorkshopWidget.refresh(context)
     }

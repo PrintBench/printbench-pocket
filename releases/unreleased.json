@@ -1,5 +1,10 @@
 {
-  "shared": [],
-  "ios": [],
+  "shared": [
+    "Workshop opens as the first tab and is one tap away from anywhere in the bottom navigation.",
+    "The Workshop widget shows its last saved counts and tracking status with App lock enabled."
+  ],
+  "ios": [
+    "Workshop uses the standard iOS tab bar. On iPhone, Prints and Printers are in More."
+  ],
   "android": []
 }

@@ -62,7 +62,6 @@ import SwiftUI
         if let setting {
           UserDefaults.standard.set(setting, forKey: Self.key)
           enabled = setting
-          if setting { DeviceData.hideWidget() }
         } else {
           hasOpened = true
           locked = false
