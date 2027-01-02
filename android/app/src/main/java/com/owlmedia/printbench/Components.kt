@@ -315,10 +315,17 @@ class Bench(
     var busy by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
     var confirmation by mutableStateOf<Confirmation?>(null)
-    var tab by mutableIntStateOf(tabs.size)
-    val stacks = List(tabs.size + 1) { mutableStateListOf<Page>() }
+    var tab by mutableStateOf(WorkspaceTab.Workshop)
+        private set
+    val stacks = List(WorkspaceTab.entries.size) { mutableStateListOf<Page>() }
     val stack
-        get() = stacks[tab]
+        get() = stacks[tab.ordinal]
+
+    fun selectTab(item: WorkspaceTab) {
+        val reselected = tab == item
+        tab = item
+        if (reselected || item == WorkspaceTab.Workshop) stack.clear()
+    }
 
     fun open(title: String, body: @Composable Bench.() -> Unit) {
         stack.add(Page(title, body))
@@ -403,7 +410,7 @@ fun Bench.Screen(
                     Glyph(Icons.Outlined.ChevronLeft, "Back") { back() }
                 }
             Text(
-                stack.lastOrNull()?.title ?: tabs.getOrElse(tab) { "Workshop" },
+                stack.lastOrNull()?.title ?: tab.title,
                 Modifier.fillMaxWidth(.46f),
                 fontWeight = Bold,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,

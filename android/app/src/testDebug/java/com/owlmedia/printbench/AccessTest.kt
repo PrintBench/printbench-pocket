@@ -42,7 +42,7 @@ class AccessTest {
                 ui.onNodeWithContentDescription("Back").performClick()
             }
             ui.onNodeWithContentDescription("Back").performClick()
-            ui.onNodeWithText("Workshop").assertExists()
+            ui.onNode(hasText("Workshop") and !hasClickAction()).assertExists()
         }
     }
 

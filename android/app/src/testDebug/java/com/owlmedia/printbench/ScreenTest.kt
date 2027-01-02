@@ -67,13 +67,19 @@ class ScreenTest {
         back()
         tap("Demo")
         tap("Workshop dashboard")
-        ui.onNodeWithText("Workshop").assertIsDisplayed()
+        ui.onNode(hasText("Workshop") and !hasClickAction()).assertIsDisplayed()
     }
 
     @Test
     fun dashboardLinksToDraftsAndStock() {
-        ui.onNodeWithText("Workshop").assertExists()
+        val workshopTab = ui.onNode(hasText("Workshop") and hasClickAction())
+        workshopTab.assertIsSelected()
         screenshot("workshop")
+        for (name in listOf("Models", "Queue", "Filaments", "Prints", "Printers")) {
+            ui.onNode(hasText(name) and hasClickAction()).performClick().assertIsSelected()
+            workshopTab.performClick().assertIsSelected()
+            ui.onNodeWithText("OVERDUE REQUESTS").assertIsDisplayed()
+        }
         ui.onNodeWithText("OVERDUE REQUESTS").assertExists()
         ui.onNodeWithText("MAINTENANCE").assertExists()
         ui.onNodeWithText("Marigold · 01").performScrollTo().performClick()

@@ -113,7 +113,7 @@ fun Bench.WorkshopOverview() = Screen(actions = {
                 }
             }
         }
-        if (areas.drop(1).none { can("$it:read") })
+        if (listOf("queue", "filament", "print", "printer").none { can("$it:read") })
             Caption("Open a tab below to browse. Workshop updates need print, queue, printer or filament read access.")
     }
 }

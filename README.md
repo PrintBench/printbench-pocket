@@ -100,7 +100,7 @@ The dashboard shows sections permitted by your token. Use the refresh arrow to r
 
 Long-press Pocket for **New request**, **Add filament**, **Import model** or **Search or log print**. To log a print, select a search result and choose **Log print**. Each action opens a screen for review. Your launcher may limit the number of shortcuts it shows.
 
-Add the **Workshop** widget to see open requests, low-stock spools, maintenance due and tracked status. Visit Workshop to refresh the counts. Tracking follows the same refresh schedule as the Live Activity or Android notification. The widget has no token and cannot contact your server. App lock clears and hides the widget data. Live Activities and notifications have separate controls.
+Add the **Workshop** widget to see open requests, low-stock spools, maintenance due and tracked status. Visit Workshop to refresh the counts. Tracking follows the same refresh schedule as the Live Activity or Android notification. The widget has no token and cannot contact your server. The widget shows its last saved summary while App lock is enabled. Disconnecting clears the summary. Live Activities and notifications have separate controls.
 
 Turn on **Connection → Save offline** to keep up to 20 recent model details and thumbnails, plus queue and filament summaries on this device. Open a model after enabling the option to save it. Use **Browse saved data** in Connection or on the retry screen when a saved server is unreachable. These copies are read-only and may be stale. **Refresh saved data** updates queue and stock. Turning off the option, forgetting the connection or disconnecting removes the copies. Files explicitly exported to another app remain there.
 

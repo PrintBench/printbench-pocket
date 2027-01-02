@@ -23,21 +23,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight.Companion.Bold
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.*
 
-val tabs = listOf("Models", "Queue", "Filaments", "Prints", "Printers")
-val areas = listOf("model", "queue", "filament", "print", "printer")
-private val icons =
-    with(Icons.Outlined) {
-        listOf(ViewInAr, Icons.AutoMirrored.Outlined.ListAlt, Album, History, Print)
-    }
+enum class WorkspaceTab(val title: String, val icon: ImageVector, val area: String? = null) {
+    Workshop("Workshop", Icons.Outlined.Dashboard),
+    Models("Models", Icons.Outlined.ViewInAr, "model"),
+    Queue("Queue", Icons.AutoMirrored.Outlined.ListAlt, "queue"),
+    Filaments("Filaments", Icons.Outlined.Album, "filament"),
+    Prints("Prints", Icons.Outlined.History, "print"),
+    Printers("Printers", Icons.Outlined.Print, "printer"),
+}
 
 internal val LocalAppLocked = compositionLocalOf { false }
 private val LocalAppLock = staticCompositionLocalOf<AppLock> { error("Missing app lock") }
@@ -249,22 +253,24 @@ fun Bench.Dashboard() {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
             holder.SaveableStateProvider(page?.hashCode() ?: "tab-$tab") {
-                val permission = areas.getOrNull(tab)?.let { "$it:read" }
+                val permission = tab.area?.let { "$it:read" }
                 when {
                     page != null -> page.body(this@Dashboard)
-                    permission == null -> WorkshopOverview()
-                    !can(permission) ->
+                    permission != null && !can(permission) ->
                         Screen {
                             Form {
                                 Heading("Permission needed")
                                 Text("Reconnect with $permission access.")
                             }
                         }
-                    tab == 0 -> Models()
-                    tab == 1 -> Queue()
-                    tab == 2 -> Filaments()
-                    tab == 3 -> Prints()
-                    else -> Printers()
+                    else -> when (tab) {
+                        WorkspaceTab.Workshop -> WorkshopOverview()
+                        WorkspaceTab.Models -> Models()
+                        WorkspaceTab.Queue -> Queue()
+                        WorkspaceTab.Filaments -> Filaments()
+                        WorkspaceTab.Prints -> Prints()
+                        WorkspaceTab.Printers -> Printers()
+                    }
                 }
             }
         }
@@ -273,23 +279,34 @@ fun Bench.Dashboard() {
             wide.background(panel).padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            tabs.forEachIndexed { i, title ->
-                val color = if (tab == i) bench else muted
+            WorkspaceTab.entries.forEach { item ->
+                val selectedTab = tab == item
+                val color = if (selectedTab) bench else muted
                 Column(
                     Modifier.weight(1f)
                         .padding(horizontal = 2.dp)
                         .clip(rounded)
-                        .background(if (tab == i) highlight else Color.Transparent)
-                        .semantics { selected = tab == i }
-                        .clickable { if (tab == i) stack.clear() else tab = i }
+                        .background(if (selectedTab) highlight else Color.Transparent)
+                        .semantics { selected = selectedTab }
+                        .clickable(role = Role.Tab) { selectTab(item) }
+                        .heightIn(min = 48.dp)
                         .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    BadgedBox({ if (i == tabs.lastIndex) MaintenanceCount() }) {
-                        Icon(icons[i], null, Modifier.size(23.dp), tint = color)
+                    BadgedBox({ if (item == WorkspaceTab.Printers) MaintenanceCount() }) {
+                        Icon(item.icon, null, Modifier.size(23.dp), tint = color)
                     }
                     Spacer(Modifier.height(3.dp))
-                    Text(title, color = color, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 1)
+                    Text(
+                        item.title,
+                        color = color,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        letterSpacing = 0.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -360,10 +377,9 @@ fun Bench.Account() {
                     else api.server
                 )
             }
-            if (tab != tabs.size) Action("Workshop dashboard") {
+            if (tab != WorkspaceTab.Workshop) Action("Workshop dashboard") {
                 back()
-                tab = tabs.size
-                stack.clear()
+                selectTab(WorkspaceTab.Workshop)
             }
             api.device?.let { OfflineSettings(it) }
             Section("Appearance") {
@@ -577,9 +593,10 @@ private fun Connect(vault: Vault, connected: (Pair<Api, Row>) -> Unit) {
                         AppLockSettings(setup = true)
                         Heading("Available in Pocket")
                         val scopes = verified!!.second.getJSONObject("token").words("scopes")
-                        areas.forEachIndexed { i, area ->
+                        WorkspaceTab.entries.forEach { item ->
+                            val area = item.area ?: return@forEach
                             Info(
-                                tabs[i],
+                                item.title,
                                 when {
                                     "$area:read" !in scopes -> "No access"
                                     area == "printer" && "printer:send" in scopes -> "View & send"

@@ -1,5 +1,7 @@
 package com.owlmedia.printbench
 
+import android.appwidget.AppWidgetManager
+import android.widget.TextView
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.*
@@ -7,6 +9,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -21,7 +24,7 @@ class ApiTest {
         assertNull(modelLink("file:///example"))
     }
 
-    @Test fun deviceSnapshotsRespectConsentLockAndDisconnect() {
+    @Test fun deviceSnapshotsRespectConsentAndDisconnectWhileKeepingWidgetVisible() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         DeviceData.reset(app)
         val storage = DeviceData(app)
@@ -38,23 +41,37 @@ class ApiTest {
         storage.enable(false)
         assertFalse(folder.exists())
         val widget = app.getSharedPreferences("workshop", 0)
+        val widgetManager = shadowOf(AppWidgetManager.getInstance(app))
+        val widgetId = widgetManager.createWidget(WorkshopWidget::class.java, R.layout.workshop)
+        fun displayedCounts() =
+            widgetManager.getViewFor(widgetId).findViewById<TextView>(R.id.counts).text.toString()
+
+        storage.widget("Open", "3")
         storage.widget("Tracking", "Printing")
-        assertEquals("Printing", widget.getString("Tracking", null))
+        assertEquals("Open   3\nTracking   Printing", displayedCounts())
+
         val lock = app.getSharedPreferences("app_lock", 0)
         lock.edit().putBoolean("enabled", true).apply()
-        WorkshopWidget.hide(app)
-        storage.widget("Tracking", "Printing")
-        assertTrue(widget.all.isEmpty())
-        lock.edit().clear().apply()
-        storage.enable(true)
-        storage.capture("models/m", model)
-        DeviceData.reset(app)
-        DeviceData(app).enable(true)
-        storage.capture("models/m", model)
-        storage.widget("Tracking", "Printing")
-        assertTrue(widget.all.isEmpty())
-        assertFalse(folder.exists())
-        DeviceData.reset(app)
+        try {
+            WorkshopWidget.refresh(app)
+            assertEquals("Open   3\nTracking   Printing", displayedCounts())
+            storage.widget("Tracking", "Paused")
+            assertEquals("Open   3\nTracking   Paused", displayedCounts())
+            assertTrue(widget.contains("checked"))
+
+            storage.enable(true)
+            storage.capture("models/m", model)
+            DeviceData.reset(app)
+            DeviceData(app).enable(true)
+            storage.capture("models/m", model)
+            storage.widget("Tracking", "Printing")
+            assertTrue(widget.all.isEmpty())
+            assertEquals("Open Pocket to view your workshop.", displayedCounts())
+            assertFalse(folder.exists())
+        } finally {
+            lock.edit().clear().apply()
+            DeviceData.reset(app)
+        }
     }
 
     @Test fun uploadResumesFromConfirmedOffsetAfterLostResponse() {
