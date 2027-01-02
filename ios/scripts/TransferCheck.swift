@@ -22,6 +22,9 @@ struct DeviceData {
     } catch let error as Failure {
       precondition(error.message == "Unsafe transfer address.")
     }
+    let old = try await api.allows("DELETE", "old")
+    let new = try await api.allows("DELETE", "new")
+    precondition(!old && new, "Only a server that lists DELETE supports removal")
     print("Swift API upload, download and redirect checks passed")
   }
 }

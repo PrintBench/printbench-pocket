@@ -1,5 +1,8 @@
 {
-  "shared": [],
+  "shared": [
+    "Print history shows each print’s photos. Add more from the card, several at a time.",
+    "Browse a print’s photos in a grid, zoom in, and touch and hold one to remove it on servers that support it."
+  ],
   "ios": [],
   "android": []
 }

@@ -36,6 +36,10 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.reply(404)
 
+    def do_OPTIONS(self):
+        methods = {"/api/v1/old": "GET, HEAD, OPTIONS", "/api/v1/new": "DELETE, GET, OPTIONS"}
+        self.reply(204, Allow=methods[self.path])
+
     def do_POST(self):
         test = self.server.test
         if self.path == "/api/v1/uploads":

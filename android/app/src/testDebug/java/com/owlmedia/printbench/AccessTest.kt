@@ -147,6 +147,50 @@ class AccessTest {
         }
     }
 
+    /** Shows photos but has no way to remove one. */
+    private class KeepsPhotos(private val workshop: Api) : Api by workshop {
+        override suspend fun allows(method: String, path: String) = false
+    }
+
+    private fun showPhotos(vararg scopes: String) {
+        ui.setContent {
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            val session = remember {
+                val api = KeepsPhotos(Workshop(context))
+                val me = row(
+                    "user" to row("name" to "Sample"),
+                    "token" to row("scopes" to JSONArray(scopes.toList())),
+                )
+                Bench(api, me, scope, Tracker(context, api)) {}
+            }
+            MaterialTheme { session.Dashboard() }
+        }
+        ui.onNodeWithText("Prints").performClick()
+        val card = "Photo 1 of 1, Planetary gear"
+        ui.waitUntil(5_000) {
+            ui.onAllNodesWithContentDescription(card).fetchSemanticsNodes().isNotEmpty()
+        }
+        ui.onNodeWithContentDescription(card).performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Photo 1 of 1").performTouchInput { longClick() }
+    }
+
+    @Test
+    fun aServerThatCannotRemovePhotosSaysSo() {
+        showPhotos("print:read", "print:write")
+        ui.onNodeWithText("Remove photo", substring = true).assertIsNotEnabled()
+        ui.onNodeWithText("can’t remove photos yet", substring = true).assertExists()
+    }
+
+    @Test
+    fun readOnlyAccountSeesPhotosWithoutWaysToChangeThem() {
+        showPhotos("print:read")
+        ui.onNodeWithText("Remove photo").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Add photos").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithContentDescription("Add photos to Planetary gear").assertDoesNotExist()
+    }
+
     @Test
     fun retryingAfterASpoolFailsAddsOnlyWhatIsMissing() {
         lateinit var api: DroppedSpool

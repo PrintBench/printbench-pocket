@@ -82,7 +82,7 @@ App lock is off by default and stays on across disconnects. If you remove the de
 | Delete        | `model:delete`                    | Remove a model from the library and keep its files                                                                    |
 | Queue         | `queue:read`, `queue:write`       | View, add, edit and delete requests, change status or printer                                                             |
 | Filaments     | `filament:read`, `filament:write` | Add manually or from the catalogue, edit or archive, edit spools and inspect stock changes                          |
-| Prints        | `print:read`, `print:write`       | View totals, filter history, log a print from a model, edit details and attach photos           |
+| Prints        | `print:read`, `print:write`       | View totals, filter history, log a print from a model, edit details, add and remove photos       |
 | Printers      | `printer:read`, `printer:send`    | List printers, check status and send compatible files from a model                                                    |
 | Maintenance   | `printer:read`, `print:write`     | See what upkeep each printer is due and how to do it, record a task as done, undo a record                            |
 
@@ -124,7 +124,9 @@ Open a model and choose **Log print**, or select an existing record in **Prints*
 
 Selecting model files needs `model:read`. With `filament:read`, use **Add spool** for each spool and enter its weight in grams. In-progress amounts are estimates. Finishing a print deducts the recorded amounts, including for failed prints. Removing a saved spool and saving returns its recorded usage to stock.
 
-Open a saved record in **Prints → Print photos** to see pictures attached to that print. Tap **Choose photo**, review the image and select **Upload to this print**. Uploads save immediately, independently of your other edits. Pocket uses your existing API token with `print:read` for viewing and `print:write` for uploading. Older servers need an update to support print photos. In Demo, photos stay in memory for the session.
+Each card in **Prints** shows the newest photos of that print. Tap **+** on the card, or in the top bar of **Print photos**, to choose up to 10 photos. They upload straight away, independently of your other edits. If one fails, tap it to try again or discard it. Tap a photo to see them all, then tap one to view it full size and zoom in.
+
+Touch and hold a photo to remove it from the print and its model. This needs a server that can remove print photos through the API. PrintBench 0.21 and earlier cannot, so **Remove photo** is unavailable there. Pocket uses your existing API token with `print:read` for viewing and `print:write` for adding and removing. Older servers need an update to support print photos. In Demo, photos stay in memory for the session.
 
 ## Documentation
 

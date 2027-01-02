@@ -3,7 +3,7 @@ import SwiftUI
 @MainActor final class Bench: ObservableObject {
   let api: API
   let account: Account
-  @Published var demoPhotos: [String: [Data]] = [:]
+  let printPhotos: PrintPhotoStore
   @Published var revision = 0
   private(set) var deletedPath: String?
   @Published var tracking: PrintActivity?
@@ -14,6 +14,7 @@ import SwiftUI
   init(_ api: API, _ account: Account) {
     self.api = api
     self.account = account
+    printPhotos = PrintPhotoStore(api)
     tracking = Tracking.current(demo: api.isDemo)
   }
   func can(_ scope: String) -> Bool { account.token.scopes.contains(scope) }

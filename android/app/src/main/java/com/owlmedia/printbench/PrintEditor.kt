@@ -159,6 +159,7 @@ internal fun repeatSetup(template: Row): Map<String, String> = buildMap {
 @Composable
 fun Bench.PrintEditor(run: Row? = null, model: Row? = null, template: Row? = null): Unit = Screen {
     val edit = can("print:write")
+    val addPhotos = photoPicker()
     val linked = (run ?: template)?.optJSONObject("model")
     var changes by rememberSaveable { mutableStateOf(template?.let(::repeatSetup).orEmpty()) }
     fun get(key: String) = changes[key] ?: run.original(key)
@@ -288,7 +289,7 @@ fun Bench.PrintEditor(run: Row? = null, model: Row? = null, template: Row? = nul
         Section("Notes") { input("Print notes", "notes") }
         Section("Photos") {
             if (run == null) Caption("Save this print, then open it in Prints to add photos.")
-            else Action("Print photos") { open("Print photos") { PrintPhotos(run) } }
+            else PhotoStrip(run, detailed = true, add = addPhotos)
         }
         Section("Timing") {
             PrintTime("Started", get("startedAt"), edit) { set("startedAt", it) }

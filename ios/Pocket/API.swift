@@ -113,7 +113,8 @@ struct API {
     #if DEBUG
       if let workshop {
         try await Task.sleep(for: .milliseconds(110))
-        return try await workshop.respond(path, query: query, method: method, body: body ?? [:])
+        return try await workshop.respond(
+          path, query: query, method: method, body: body ?? [:], photo: photo?.jpeg)
       }
     #endif
     var url = credentials.server.appending(path: path)
@@ -165,6 +166,21 @@ struct API {
     }
     if method == "GET" && path.hasPrefix("models/") { device.capture(path, bytes: data) }
     return data
+  }
+  /// Whether the server has this method at a path. Lets a feature wait for a server that supports it.
+  func allows(_ method: String, _ path: String) async throws -> Bool {
+    if isDemo { return true }
+    var request = URLRequest(url: credentials.server.appending(path: path), timeoutInterval: 30)
+    request.httpMethod = "OPTIONS"
+    request.setValue("Bearer " + credentials.token, forHTTPHeaderField: "Authorization")
+    let (_, response) = try await session.data(for: request)
+    guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+      throw Failure("Couldn’t check what this server supports.")
+    }
+    let allowed = http.value(forHTTPHeaderField: "Allow") ?? ""
+    return allowed.split(separator: ",").contains {
+      $0.trimmingCharacters(in: .whitespaces).uppercased() == method
+    }
   }
   func thumbnail(_ id: String, detail: Bool) async throws -> Data {
     let path = "files/" + id + "/thumbnail"

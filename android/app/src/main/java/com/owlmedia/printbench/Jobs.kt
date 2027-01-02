@@ -465,6 +465,7 @@ private fun Bench.QueueModelPicker(cancel: () -> Unit, select: (Row) -> Unit) {
 @Composable
 fun Bench.Prints(modelId: String? = null, printerId: String? = null, initial: String = "all prints") = Screen {
     var outcome by rememberSaveable(modelId) { mutableStateOf(initial) }
+    val addPhotos = photoPicker()
     val scope = when {
         printerId != null -> mapOf("printerId" to printerId)
         modelId != null -> mapOf("modelPublicId" to modelId)
@@ -510,6 +511,7 @@ fun Bench.Prints(modelId: String? = null, printerId: String? = null, initial: St
                 if (!run.isNull("filamentUsed"))
                     PrintMetric(Icons.Outlined.Scale, run.str("filamentUsed").removeSuffix(".0") + " g")
             }
+            PhotoStrip(run, add = addPhotos)
         }
     }
 }

@@ -115,11 +115,9 @@ final class WorkshopTests: XCTestCase {
     XCTAssertTrue(printRow.waitForExistence(timeout: 8))
     printRow.tap()
     XCTAssertTrue(app.navigationBars["Print details"].waitForExistence(timeout: 5))
-    let photos = app.buttons["Print photos"]
-    XCTAssertTrue(photos.waitForExistence(timeout: 5))
-    photos.tap()
-    XCTAssertTrue(app.buttons["Choose photo"].waitForExistence(timeout: 5))
-    app.navigationBars.buttons.firstMatch.tap()
+    let photos = app.buttons["Add photos to Helix vase"]
+    for _ in 0..<4 where !photos.isHittable { app.swipeUp() }
+    XCTAssertTrue(photos.isHittable)
     let notes = app.descendants(matching: .any)["print-notes"]
     XCTAssertTrue(notes.waitForExistence(timeout: 5))
     notes.tap()
@@ -131,6 +129,40 @@ final class WorkshopTests: XCTestCase {
     printRow.tap()
     XCTAssertTrue(notes.waitForExistence(timeout: 5))
     XCTAssertEqual(notes.value as? String, "Smooth walls")
+  }
+
+  @MainActor
+  func testPrintPhotosOpenFromHistoryAndCanBeRemoved() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-PocketUITest", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launchEnvironment["POCKET_INITIAL_TAB"] = "3"
+    app.launch()
+    let card = app.buttons["Photo 1 of 1, Planetary gear"]
+    XCTAssertTrue(card.waitForExistence(timeout: 8))
+    XCTAssertTrue(app.buttons["Add photos to Planetary gear"].isHittable)
+    card.tap()
+    let bar = app.navigationBars["Print photos"]
+    XCTAssertTrue(bar.waitForExistence(timeout: 5))
+    XCTAssertTrue(bar.buttons["Add photos"].exists)
+    let photo = app.buttons["print-photo"]
+    photo.press(forDuration: 1)
+    let remove = app.buttons["Remove photo"]
+    XCTAssertTrue(remove.waitForExistence(timeout: 5))
+    remove.tap()
+    let prompt = app.alerts["Remove this photo?"]
+    XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+    prompt.buttons["Cancel"].tap()
+    XCTAssertTrue(photo.waitForExistence(timeout: 5))
+    photo.tap()
+    XCTAssertTrue(app.navigationBars["1 of 1"].waitForExistence(timeout: 5))
+    app.navigationBars.buttons["Remove photo"].tap()
+    XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+    prompt.buttons["Remove"].tap()
+    XCTAssertTrue(app.staticTexts["No photos yet"].waitForExistence(timeout: 5))
+    bar.buttons.firstMatch.tap()
+    XCTAssertTrue(app.buttons["Add photos to Planetary gear"].waitForExistence(timeout: 5))
+    XCTAssertFalse(card.exists)
   }
 
   @MainActor
@@ -246,6 +278,7 @@ final class WorkshopTests: XCTestCase {
         let gear = find("Planetary gear")
         XCTAssertLessThan(cup.frame.minY, gear.frame.minY)
       }
+      if tab == "Prints" { _ = find("Photo 1 of 1, Ribbed planter") }
       capture(tab.lowercased())
     }
 

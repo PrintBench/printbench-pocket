@@ -356,8 +356,34 @@ class Workshop(private val context: Context) : Api {
 
     override suspend fun image(id: String) = context.assets.open("$id.png").use { it.readBytes() }
 
+    /** By print, newest first. Each starts as gallery artwork and stays in memory. */
+    private val photos by lazy {
+        mapOf("r1" to "Gear", "r2" to "Planter", "r4" to "Shade")
+            .mapValues { (_, name) ->
+                listOf(name to context.assets.open("$name.png").use { it.readBytes() })
+            }
+            .toMutableMap()
+    }
+
+    override suspend fun allows(method: String, path: String) = true
+
+    override suspend fun printPhoto(printId: String, photoId: String, thumbnail: Boolean) =
+        photos[printId].orEmpty().first { it.first == photoId }.second
+
+    override suspend fun uploadPhoto(printId: String, jpeg: ByteArray, key: UUID): String {
+        photos[printId] = listOf("$key" to jpeg) + photos[printId].orEmpty()
+        return "$key"
+    }
+
     override suspend fun call(path: String, query: Query, method: String, body: Row?): Row {
         val parts = path.split("/")
+        if (parts.first() == "prints" && parts.getOrNull(2) == "photos") {
+            val current = photos[parts[1]].orEmpty()
+            if (method == "GET") return row("data" to JSONArray(current.map { row("id" to it.first) }))
+            check(method == "DELETE") { "Unavailable in demo" }
+            photos[parts[1]] = current.filterNot { it.first == parts[3] }
+            return Row()
+        }
         val area = parts.first()
         val id = parts.getOrNull(1).orEmpty()
         val route = parts.last()

@@ -220,10 +220,14 @@ enum Removal {
   case request(RequestItem)
   case filament(Filament)
   case spool(Spool)
+  case photo(String, run: String)
 
   var verb: String {
-    if case .spool = self { return "Archive" }
-    return "Delete"
+    switch self {
+    case .spool: return "Archive"
+    case .photo: return "Remove"
+    case .request, .filament: return "Delete"
+    }
   }
 
   var title: String {
@@ -231,6 +235,7 @@ enum Removal {
     case .spool(let item): return "Archive “\(item.name)”?"
     case .request(let item): return "Delete “\(item.title)”?"
     case .filament(let item): return "Delete “\(item.name)”?"
+    case .photo: return "Remove this photo?"
     }
   }
 
@@ -244,6 +249,8 @@ enum Removal {
     case .filament:
       return
         "PrintBench will archive this filament and remove its spools from stock totals. Print history will be kept."
+    case .photo:
+      return "This permanently removes the photo from this print and its model."
     }
   }
 
@@ -259,6 +266,8 @@ enum Removal {
       }
     case .filament(let item):
       try await bench.write("filaments/" + item.id, method: "DELETE")
+    case .photo(let id, let run):
+      try await bench.printPhotos.remove(id, from: run)
     }
   }
 }
